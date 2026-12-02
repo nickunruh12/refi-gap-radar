@@ -6,7 +6,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 |---|---|---|---|
 | 1 Data | PASS with one explained deviation | 13/14 checks pass; Grand Canal $766.8M vs gate $752.4M (gate figure used one 31-day month x 12; see outputs/qa/stage1_data.md) | 2026-12-02 |
 | 2 Engine | PASS | 13 pytest pass (balloon vs loop $0.01, NOMINAL(EFFECT(5%,2),12)=4.9487%, IO 6% = 6.0833%, DSCR/DY/LTV binding cases, break-even within $1, forward hand example, gap sign); hand checks: 3 real loans (office IO, MF amortizing, retail partial IO) match to $0.00; calibration.md written, 1 range flag (LO DY 13.4%) | 2026-12-02 |
-| 3 Backtest | not started | | |
+| 3 Backtest | PASS (reported honestly; one flag fails on the tested subset) | outputs/qa/backtest.md | 2026-12-02 |
 | 4 App | not started | | |
 | 5 Deploy prep | not started | | |
 | 6 Deliverable drafts | not started | | |
@@ -50,6 +50,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - 2026-12-02 | Floating spreads: no floating originations and no ARM margins in the filings; floating structures use public bridge / CRE CLO spreads by type (labeled).
 - 2026-12-02 | Sizing constant: full-IO structures size on the IO constant; amortizing and partial-IO structures size on the amortizing payment (Fannie guide convention, cited). Like-for-like term = nearest of 5/7/10 years (fixed) or 3/5 (floating).
 - 2026-12-02 | Loans that fully amortize before the test date get band "fully amortizes" (gap % undefined).
+- 2026-12-02 | Backtest code meanings from the SEC EDGAR ABS XML Technical Specification v1.4 schema (eis_ABS_CMBSAssetData.xsd): payoff codes 2/5/8/9 clean, 3/6/7 bad; status 2/3/5 = 60+ / non-performing; modification code 1 = maturity extension. Pari passu loans: worst outcome across pieces.
 - 2026-12-02 | Zip -> CBSA: 2020 ZCTA-county file (largest land overlap) + 2023 CBSA delineation, 2020 delineation fallback for Connecticut.
 
 ## Stage 2 numbers
@@ -57,9 +58,17 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - Base case (forward curve, like-for-like): 4,043 of 8,394 ranked loans have a gap > 0; $35.7bn total gap on $145.6bn of balloons. Bands: no gap 4,345; 0-10% 1,396; 10-25% 1,464; over 25% 1,183; 6 fully amortize.
 - Flags on ranked loans: refi gap 4,043; NOI at risk 2,559; stale value 1,915; rollover 1,773; hidden stress 455.
 
+## Stage 3 numbers (Dec 2023 flags, outcomes through Nov 2026; 6,581 observed loans, 6.2% bad)
+- Refi gap: 2,778 flagged, hit rate 9.0% vs 4.2% unflagged (2.1x), recall 61%, median lead 20.6 months.
+- Hidden stress: 297 flagged, 20.9% vs 5.5% (3.8x), recall 15%, lead 20.5 months.
+- Stale value: 9.5% vs 5.2% (1.8x), recall 37%. NOI at risk: 8.4% vs 5.2% (1.6x), recall 45%. Rollover: 7.1% vs 6.0% (1.2x), recall 27%.
+- Loans whose test date has passed (430; 314 observed): refi gap 76% vs 59% unflagged; over-25% band 95% bad vs 59% for no-gap.
+
 ## Needs Nick
 - Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
 - CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.
 - Hurdle percentiles vs medians: pending decision implemented as 10th/90th percentiles.
+- Rollover flag did not beat the unflagged base rate on loans already past their test date (60% vs 69%, only 35 flagged). Reported as is, not tuned.
+- Backtest limit: only 430 Dec 2023 loans reached their test date by Nov 2026 (public data starts with late-2016 deals); 185 of those left the files with no payoff code and are unobserved.
 - Lodging calibrated DY_min 13.4% is above the 6-12% review band (left as calibrated; Trepp lodging DY 12.69%, CRED iQ hotel 22.4%).
 - Flag thresholds the spec left open (my defaults): stale value = implied value 20%+ below securitization appraisal; NOI at risk = DSCR after the largest tenant leaves < 1.0x; hidden stress uses NCF / current whole-loan debt service.
