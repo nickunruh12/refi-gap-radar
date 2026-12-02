@@ -1,0 +1,178 @@
+"""Run the refi test for one loan or the whole universe.
+
+For each loan: balloon at the test date (from normalize), NOI / NCF for the test, a refi structure (like-for-like by
+default), an all-in rate (forward Treasury or forward SOFR average for the new term starting at the test date, plus a
+table-lookup spread), the three sizing tests, the gap, the binding test, the break-even rate and the rate scenarios.
+"""
+import numpy as np
+import pandas as pd
+
+from rgr import engine, rates
+from rgr.growth import cal_type
+
+SOFR_CURVE_START = pd.Period("2026-12", "M")
+
+# Public, cited defaults (rgr/defaults_sources.md). Keyed by calibration type; "other" covers the rest.
+BRIDGE_SPREAD = {"MF": 0.0275, "IN": 0.0270, "OF": 0.0470, "LO": 0.0425, "other": 0.0303}
+BRIDGE_LTV = {"MF": 0.75, "IN": 0.66, "OF": 0.70, "LO": 0.63, "other": 0.70}
+BRIDGE_DY = {"MF": 0.075, "IN": 0.088, "OF": 0.125, "LO": 0.12}
+AGENCY = {"spread": 0.0145, "dscr_min": 1.25, "ltv_max": 0.80, "term": 10, "amort_months": 360}
+
+STRUCTURES = {
+    "like-for-like": None,
+    "3-year floating bridge (IO)": dict(rate_type="floating", term=3, amort="io", kind="bridge"),
+    "5-year floating (IO)": dict(rate_type="floating", term=5, amort="io", kind="floating"),
+    "5-year fixed": dict(rate_type="fixed", term=5, kind="fixed"),
+    "7-year fixed": dict(rate_type="fixed", term=7, kind="fixed"),
+    "10-year fixed": dict(rate_type="fixed", term=10, kind="fixed"),
+    "Agency 10-year fixed (multifamily)": dict(rate_type="fixed", term=10, amort="amortizing", kind="agency"),
+}
+AMORT_CHOICES = ["same as current loan", "amortizing (30-year)", "full interest-only", "partial IO (first half of term)"]
+
+
+def _lookup(table, ctype):
+    return pd.Series(ctype).map(lambda t: table.get(t, table.get("other", np.nan))).to_numpy(float)
+
+
+def like_for_like(loans):
+    """Same rate type, nearest standard term, same amortization (full IO, partial IO or amortizing)."""
+    term_y = loans.orig_term / 12
+    fixed_term = np.select([term_y < 6, term_y < 8.5], [5, 7], 10)
+    float_term = np.where(term_y < 4, 3, 5)
+    amort = np.where(loans.io_full, "io", np.where(loans.io_term > 0, "partial", "amortizing"))
+    return pd.DataFrame({
+        "rate_type": loans.rate_type.to_numpy(),
+        "term": np.where(loans.rate_type == "floating", float_term, fixed_term),
+        "amort": amort,
+        "amort_months": loans.amort_term.where(loans.amort_term > 0, 360).to_numpy(),
+        "io_months": np.where(amort == "partial", loans.io_term, np.where(amort == "io", 10_000, 0)),
+        "kind": np.where(loans.rate_type == "floating", "floating", "fixed"),
+    }, index=loans.index)
+
+
+def structure_frame(loans, name="like-for-like", amort_choice="same as current loan"):
+    s = like_for_like(loans)
+    spec = STRUCTURES[name]
+    if spec:
+        for k, v in spec.items():
+            s[k] = v
+        if spec.get("kind") == "agency":
+            s["amort_months"] = AGENCY["amort_months"]; s["io_months"] = 0
+        if spec.get("amort") == "io":
+            s["io_months"] = 10_000
+    if amort_choice == "amortizing (30-year)":
+        s["amort"] = "amortizing"; s["amort_months"] = 360; s["io_months"] = 0
+    elif amort_choice == "full interest-only":
+        s["amort"] = "io"; s["io_months"] = 10_000
+    elif amort_choice == "partial IO (first half of term)":
+        s["amort"] = "partial"; s["amort_months"] = 360; s["io_months"] = s.term * 6
+    return s
+
+
+def years_from(asof, dates):
+    return ((dates - pd.Timestamp(asof)).dt.days / 365.25).clip(lower=0).to_numpy()
+
+
+def base_rates(loans, s, asof, backtest=False):
+    """Index rate for the new loan in monthly-pay basis: forward Treasury (fixed) or forward SOFR average (floating)."""
+    t1 = years_from(asof, loans.test_date)
+    tsy_fwd = rates.bey_to_monthly(rates.forward_treasury_bey(t1, s.term.to_numpy(float), asof))
+    tsy_spot = rates.bey_to_monthly(rates.forward_treasury_bey(0, s.term.to_numpy(float), asof))
+    if backtest:
+        spot, _ = rates.sofr_spot(asof)
+        sofr_fwd = np.full(len(loans), spot); sofr_spot = sofr_fwd
+    else:
+        start_m = ((loans.test_date.dt.year - SOFR_CURVE_START.year) * 12 + (loans.test_date.dt.month - SOFR_CURVE_START.month)).clip(lower=0).to_numpy()
+        sofr_fwd = rates.sofr_forward_avg(start_m, s.term.to_numpy(float) * 12)
+        sofr_spot = np.full(len(loans), rates.sofr_spot(asof)[0])
+    floating = (s.rate_type == "floating").to_numpy()
+    return np.where(floating, sofr_fwd, tsy_fwd), np.where(floating, sofr_spot, tsy_spot), t1
+
+
+def hurdles(loans, s, cal):
+    """Spread and sizing hurdles: a deterministic table lookup by property type x structure."""
+    ct = cal_type(loans.ptype).to_numpy()
+    c = cal.set_index("ctype")
+    get = lambda col: c[col].reindex(ct).to_numpy(float)  # noqa: E731
+    h = pd.DataFrame({"dscr_min": get("dscr_min"), "dy_min": get("dy_min"), "ltv_max": get("ltv_max"),
+                      "spread": get("spread"), "cap": get("cap")}, index=loans.index)
+    h["hurdle_source"] = c["source"].reindex(ct).to_numpy()
+    h["spread_source"] = "calibrated conduit fixed spread over matched Treasury (" + h.hurdle_source + ")"
+    kind = s.kind.to_numpy()
+    flo = np.isin(kind, ["floating", "bridge"])
+    h.loc[flo, "spread"] = _lookup(BRIDGE_SPREAD, ct)[flo]
+    h.loc[flo, "spread_source"] = "public bridge / CRE CLO spread over SOFR (Piccard 2026-08, CRED iQ 2026-07); no floating originations in the filings"
+    br = kind == "bridge"
+    h.loc[br, "ltv_max"] = _lookup(BRIDGE_LTV, ct)[br]
+    bdy = _lookup(BRIDGE_DY, ct)
+    use = br & ~np.isnan(bdy)
+    h.loc[use, "dy_min"] = bdy[use]
+    h.loc[br, "hurdle_source"] = "bridge LTV / debt yield from Piccard 2026-08 where published; DSCR from conduit calibration"
+    ag = kind == "agency"
+    h.loc[ag, ["spread", "dscr_min", "ltv_max"]] = [AGENCY["spread"], AGENCY["dscr_min"], AGENCY["ltv_max"]]
+    h.loc[ag, "dy_min"] = np.nan  # agency has no debt-yield test
+    h.loc[ag, "spread_source"] = "Fannie Mae 10-year, 80% / 1.25x tier midpoint (Northmarq 2026-11-29)"
+    h.loc[ag, "hurdle_source"] = "Fannie Mae conventional term sheet: 1.25x / 80%, no debt-yield test"
+    return h
+
+
+def run(loans, cal, asof, structure="like-for-like", amort_choice="same as current loan", overrides=None, backtest=False):
+    """Vectorized refi test. `overrides` (all optional, scalars): dscr_min, dy_min, ltv_max, cap, spread, cost_pct,
+    noi_growth (annual, to the test date), rate_shift (added to the all-in rate), cap_shift."""
+    o = dict(cost_pct=0.015, noi_growth=0.0, rate_shift=0.0, cap_shift=0.0)
+    o.update({k: v for k, v in (overrides or {}).items() if v is not None})
+    loans = loans.reset_index(drop=True)
+    s = structure_frame(loans, structure, amort_choice)
+    h = hurdles(loans, s, cal)
+    for k in ["dscr_min", "dy_min", "ltv_max", "cap", "spread"]:
+        if k in o:
+            h[k] = o[k]
+    h["cap"] = h.cap + o["cap_shift"]
+    base, spot, t1 = base_rates(loans, s, asof, backtest)
+    io = (s.amort == "io").to_numpy()
+    amort_m = s.amort_months.to_numpy(float)
+    grow = (1 + o["noi_growth"]) ** t1
+    noi = loans.noi_test.to_numpy() * grow
+    ncf = loans.ncf_test.to_numpy() * grow
+    bal = loans.balloon.to_numpy()
+    cost = o["cost_pct"]
+    dy = h.dy_min.to_numpy(float)
+    dy = np.where(np.isnan(dy), np.inf, dy)  # no DY test -> DY loan unlimited
+
+    def at(rate):
+        r = engine.refi_test(balloon_amt=bal, ncf=ncf, noi=noi, rate=rate, io=io, amort_months=amort_m,
+                             dscr_min=h.dscr_min.to_numpy(float), dy_min=dy, ltv_max=h.ltv_max.to_numpy(float),
+                             cap=h.cap.to_numpy(float), cost_pct=cost, act360=True)
+        return r
+
+    all_in = base + h.spread.to_numpy(float) + o["rate_shift"]
+    r = at(all_in)
+    out = pd.DataFrame({
+        "loan_id": loans.loan_id, "index_rate": base, "spread": h.spread, "all_in": all_in, "k": r["k"],
+        "noi_at_test": noi, "ncf_at_test": ncf, "years_to_test": t1,
+        "dscr_min": h.dscr_min, "dy_min": h.dy_min, "ltv_max": h.ltv_max, "cap": h.cap,
+        "dscr_loan": r["dscr_loan"], "dy_loan": np.where(np.isinf(r["dy_loan"]), np.nan, r["dy_loan"]), "ltv_loan": r["ltv_loan"],
+        "value": r["value"], "max_loan": r["max_loan"], "binding": r["binding"], "gap": r["gap"], "gap_pct": r["gap_pct"],
+        "hurdle_source": h.hurdle_source, "spread_source": h.spread_source,
+        "s_rate_type": s.rate_type, "s_term": s.term, "s_amort": s.amort, "s_amort_months": s.amort_months, "s_kind": s.kind,
+    })
+    out["gap_up100"] = at(all_in + 0.01)["gap_pct"]
+    out["gap_down100"] = at(all_in - 0.01)["gap_pct"]
+    today = at(spot + h.spread.to_numpy(float) + o["rate_shift"])
+    out["today_rate"] = spot + h.spread.to_numpy(float) + o["rate_shift"]
+    out["gap_today"] = today["gap_pct"]
+    out["be_rate"] = engine.break_even_rate(ncf, bal, h.dscr_min.to_numpy(float), cost, io, amort_m)
+    dy_short = r["dy_loan"] * (1 - cost) < bal
+    ltv_short = r["ltv_loan"] * (1 - cost) < bal
+    out["be_note"] = np.select(
+        [dy_short & ltv_short, dy_short, ltv_short, np.isnan(out.be_rate)],
+        ["Rate can't close the gap; binding test = Debt yield and LTV", "Rate can't close the gap; binding test = Debt yield",
+         "Rate can't close the gap; binding test = LTV", "No rate at or above 0% closes the DSCR gap"],
+        "Gap closes at an all-in rate at or below the break-even rate")
+    out["band"] = np.where(bal > 0, band(out.gap_pct), "fully amortizes")
+    return out
+
+
+def band(gap_pct):
+    g = pd.Series(gap_pct)
+    return np.select([g.isna(), g <= 0, g <= 0.10, g <= 0.25], ["n/a", "no gap", "0-10%", "10-25%"], "over 25%")

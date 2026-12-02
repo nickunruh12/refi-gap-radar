@@ -82,6 +82,10 @@ def map_fields(L):
     d["nra"] = num(L.sum_netRentableSquareFeetNumber); d["units"] = num(L.sum_unitsBedsRoomsNumber)
     d["year_built"] = num(L.p_yearBuiltNumber)
     d["pi_monthly"] = num(L.totalScheduledPrincipalInterestDueAmount)
+    for i, (tn, key) in enumerate([("largestTenant", "Largest"), ("secondLargestTenant", "SecondLargest"), ("thirdLargestTenant", "ThirdLargest")], 1):
+        d[f"ten{i}"] = L[f"p_{tn}"]
+        d[f"ten{i}_exp"] = dt(L[f"p_leaseExpiration{key}TenantDate"])
+        d[f"ten{i}_sf"] = num(L[f"p_squareFeet{key}TenantNumber"])
     return d
 
 

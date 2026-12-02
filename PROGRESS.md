@@ -5,7 +5,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 | Stage | Status | Gate result | Date |
 |---|---|---|---|
 | 1 Data | PASS with one explained deviation | 13/14 checks pass; Grand Canal $766.8M vs gate $752.4M (gate figure used one 31-day month x 12; see outputs/qa/stage1_data.md) | 2026-12-02 |
-| 2 Engine | engine + rates written, 11 unit tests pass; calibration next | | |
+| 2 Engine | PASS | 13 pytest pass (balloon vs loop $0.01, NOMINAL(EFFECT(5%,2),12)=4.9487%, IO 6% = 6.0833%, DSCR/DY/LTV binding cases, break-even within $1, forward hand example, gap sign); hand checks: 3 real loans (office IO, MF amortizing, retail partial IO) match to $0.00; calibration.md written, 1 range flag (LO DY 13.4%) | 2026-12-02 |
 | 3 Backtest | not started | | |
 | 4 App | not started | | |
 | 5 Deploy prep | not started | | |
@@ -47,9 +47,19 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - 2026-12-02 | Hurdles: SPEC's 12/2 line says "medians"; CLAUDE.md pending decision says DSCR/DY at 10th pct and LTV at 90th pct. Implemented the percentiles (CLAUDE.md is the later instruction); calibration.md prints medians beside them.
 - 2026-12-02 | Added xlrd (reads Census 2020 CBSA .xls for Connecticut's pre-2022 counties; stdlib cannot read old Excel) and tabulate (markdown tables in QA reports).
 - 2026-12-02 | Bridge / agency / reserve defaults researched and cited in rgr/defaults_sources.md. No public bridge DSCR found: bridge uses the conduit calibrated DSCR (labeled). Agency has no debt-yield hurdle: test switched off for agency.
+- 2026-12-02 | Floating spreads: no floating originations and no ARM margins in the filings; floating structures use public bridge / CRE CLO spreads by type (labeled).
+- 2026-12-02 | Sizing constant: full-IO structures size on the IO constant; amortizing and partial-IO structures size on the amortizing payment (Fannie guide convention, cited). Like-for-like term = nearest of 5/7/10 years (fixed) or 3/5 (floating).
+- 2026-12-02 | Loans that fully amortize before the test date get band "fully amortizes" (gap % undefined).
 - 2026-12-02 | Zip -> CBSA: 2020 ZCTA-county file (largest land overlap) + 2023 CBSA delineation, 2020 delineation fallback for Connecticut.
+
+## Stage 2 numbers
+- Calibration window 2025-12-01 to 2026-12-01: 903 loans. Hurdles (P10 DSCR / P10 DY / P90 LTV): ALL 1.25x / 8.1% / 70.6%; MF 1.22x / 7.7% / 73.0%; RT 1.30x / 9.4% / 69.5%; OF 1.42x / 11.1% / 66.0%; LO 1.49x / 13.4% / 67.6%; MU 1.25x / 7.9% / 71.9%; IN 1.30x / 9.4% / 67.6%; SS 1.28x / 8.5% / 69.6%; MH 1.30x / 8.3% / 68.0%. Spreads 211-318 bp; caps 5.7%-9.1%.
+- Base case (forward curve, like-for-like): 4,043 of 8,394 ranked loans have a gap > 0; $35.7bn total gap on $145.6bn of balloons. Bands: no gap 4,345; 0-10% 1,396; 10-25% 1,464; over 25% 1,183; 6 fully amortize.
+- Flags on ranked loans: refi gap 4,043; NOI at risk 2,559; stale value 1,915; rollover 1,773; hidden stress 455.
 
 ## Needs Nick
 - Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
 - CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.
 - Hurdle percentiles vs medians: pending decision implemented as 10th/90th percentiles.
+- Lodging calibrated DY_min 13.4% is above the 6-12% review band (left as calibrated; Trepp lodging DY 12.69%, CRED iQ hotel 22.4%).
+- Flag thresholds the spec left open (my defaults): stale value = implied value 20%+ below securitization appraisal; NOI at risk = DSCR after the largest tenant leaves < 1.0x; hidden stress uses NCF / current whole-loan debt service.

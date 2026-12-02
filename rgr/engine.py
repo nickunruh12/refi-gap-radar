@@ -74,15 +74,17 @@ def max_loan(ncf, noi, dscr_min, k, dy_min, ltv_max, cap):
 def refi_gap(balloon_amt, max_loan_amt, cost_pct):
     """Gap = balloon - max loan x (1 - closing costs). Positive = equity the borrower must bring."""
     g = np.asarray(balloon_amt, float) - np.asarray(max_loan_amt, float) * (1 - np.asarray(cost_pct, float))
+    b = np.asarray(balloon_amt, float)
     with np.errstate(divide="ignore", invalid="ignore"):
-        pct = g / np.asarray(balloon_amt, float)
+        pct = np.where(b > 0, g / np.where(b > 0, b, 1.0), np.nan)  # no balloon = nothing to refinance
     return {"gap": _out(g), "gap_pct": _out(pct)}
 
 
 def break_even_rate(ncf, balloon_amt, dscr_min, cost_pct, io, amort_months=360, act360=True):
     """All-in rate at which the DSCR-sized loan net of closing costs equals the balloon.
     NaN when no rate >= 0 works (amortization alone already sinks the DSCR loan)."""
-    k_target = np.asarray(ncf, float) * (1 - np.asarray(cost_pct, float)) / (np.asarray(dscr_min, float) * np.asarray(balloon_amt, float))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        k_target = np.asarray(ncf, float) * (1 - np.asarray(cost_pct, float)) / (np.asarray(dscr_min, float) * np.asarray(balloon_amt, float))
     r_io = k_target / (ACT360 if act360 else 1.0)
     # amortizing: bisection on a constant that rises with the rate
     lo = np.zeros_like(k_target); hi = np.full_like(k_target, 0.5)
