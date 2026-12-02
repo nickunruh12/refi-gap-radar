@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "additionalDirectories": ["/Users/nickunruh/CRE Vault"],
+    "allow": [
+      "Bash(python3:*)", "Bash(python:*)", "Bash(.venv/bin/python:*)", "Bash(.venv/bin/pip:*)", "Bash(pip:*)", "Bash(pip3:*)",
+      "Bash(pytest:*)", "Bash(.venv/bin/pytest:*)", "Bash(streamlit:*)", "Bash(.venv/bin/streamlit:*)",
+      "Bash(curl:*)", "Bash(ls:*)", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(mv:*)", "Bash(unzip:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)",
+      "Bash(wc:*)", "Bash(grep:*)", "Bash(find:*)", "Bash(sed:*)", "Bash(awk:*)", "Bash(sort:*)", "Bash(du:*)", "Bash(touch:*)", "Bash(echo:*)", "Bash(source:*)",
+      "Bash(git init:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(git diff:*)", "Bash(git -C:*)",
+      "WebFetch", "WebSearch"
+    ],
+    "deny": [
+      "Bash(rm:*)", "Bash(rmdir:*)", "Bash(git push:*)", "Bash(gh:*)", "Bash(git -C * push:*)", "Bash(sudo:*)",
+      "Read(/Users/nickunruh/Desktop/Assessment Screener/**)", "Read(/Users/nickunruh/Desktop/The Empire Strikes Back/**)"
+    ]
+  }
+}

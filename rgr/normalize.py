@@ -1,0 +1,263 @@
+"""Turn parsed Schedule AL rows into one clean row per loan.
+
+Steps (each labeled in the output so the app can show where a number came from):
+1. Field mapping and types.
+2. Annualize partial-year financials; snap to 1 when the reported debt service already looks annual.
+3. Pari passu: whole-loan balance = piece balance x (whole debt service / piece debt service), one view per group.
+4. Collapse each pari passu group to one row listing its deals and pieces.
+5. Test date (ARD, else maturity or later post-modification maturity), balloon at test date.
+6. Scope: exclusions (full defeasance, SE, CH) and buckets (distressed, insufficient data, ranked).
+"""
+import numpy as np
+import pandas as pd
+
+from rgr import engine
+
+PIECE_CODES = {"PP", "A1", "A2", "A3", "B1", "B2", "C1", "C2"}
+TYPE_NAMES = {"MF": "Multifamily", "RT": "Retail", "OF": "Office", "LO": "Lodging", "MU": "Mixed use", "IN": "Industrial",
+              "WH": "Warehouse", "SS": "Self storage", "MH": "Manufactured housing", "HC": "Healthcare", "CH": "Co-op",
+              "SE": "Securities (defeased)", "OT": "Other", "ZZ": "Missing", "UN": "Missing"}
+LONG_LEASE_TYPES = {"OF", "RT", "IN", "WH", "MU", "HC"}
+DISTRESS_STATUS = {"1", "2", "3", "4", "5", "6"}
+
+
+def num(s):
+    return pd.to_numeric(s, errors="coerce")
+
+
+def dt(s):
+    return pd.to_datetime(s, errors="coerce")
+
+
+def months_between(a, b):
+    """Whole calendar months from a to b (vectorized)."""
+    return (b.dt.year - a.dt.year) * 12 + (b.dt.month - a.dt.month)
+
+
+def map_fields(L):
+    d = pd.DataFrame(index=L.index)
+    d["deal"] = L.deal; d["cik"] = L.cik; d["accession"] = L.accession; d["filing_date"] = L.filing_date
+    d["asset"] = L.assetNumber.astype(str)
+    d["structure"] = L.loanStructureCode.fillna("WL")
+    d["name"] = L.p_propertyName.where(~L.p_propertyName.fillna("").str.upper().isin(["NA", "N/A", ""])); d["address"] = L.p_propertyAddress; d["city"] = L.p_propertyCity
+    d["state"] = L.p_propertyState; d["zip"] = L.p_propertyZip.astype("string").str.extract(r"^(\d{5})")[0]
+    d["county"] = L.p_propertyCounty
+    d["ptype_raw"] = L.p_propertyTypeCode.replace({"98": "OT"})
+    d["nprops"] = num(L.NumberProperties).fillna(L.n_props_listed).clip(lower=1)
+    d["report_end"] = dt(L.reportingPeriodEndDate)
+    d["orig_date"] = dt(L.originationDate); d["first_pay"] = dt(L.firstLoanPaymentDueDate)
+    d["mat"] = dt(L.maturityDate); d["mat_mod"] = dt(L.postModificationMaturityDate); d["ard"] = dt(L.hyperAmortizingDate)
+    d["orig_amt"] = num(L.originalLoanAmount); d["orig_term"] = num(L.originalTermLoanNumber)
+    d["io_term"] = num(L.originalInterestOnlyTermNumber).fillna(0); d["amort_term"] = num(L.originalAmortizationTermNumber)
+    d["orig_rate"] = num(L.originalInterestRatePercentage)
+    d["rate"] = num(L.reportPeriodInterestRatePercentage).where(lambda x: x > 0, d.orig_rate)
+    margin = num(L.armMarginNumber); index_rate = num(L.armIndexRatePercentage)
+    floating = (L.originalInterestRateTypeCode.isin(["2", "3"]) | (margin > 0) | (index_rate > 0)
+                | L.rateResetFrequencyCode.notna() | L.nextInterestRateChangeAdjustmentDate.notna())
+    d["rate_type"] = np.where(floating, "floating", "fixed")
+    d["arm_margin"] = margin.where(margin > 0)
+    d["act360"] = L.interestAccrualMethodCode.fillna("3").eq("3")
+    d["bal"] = num(L.reportPeriodEndActualBalanceAmount)
+    d["status"] = L.paymentStatusLoanCode.fillna("0")
+    d["status_blank"] = L.paymentStatusLoanCode.isna()
+    d["ss_transfer"] = dt(L.mostRecentSpecialServicerTransferDate); d["ss_return"] = dt(L.mostRecentMasterServicerReturnDate)
+    d["workout"] = L.workoutStrategyCode
+    d["modified"] = L.modifiedIndicator.eq("true"); d["mod_date"] = dt(L.lastModificationDate); d["mod_code"] = L.modificationCode
+    d["liq_code"] = L.liquidationPrepaymentCode; d["liq_date"] = dt(L.liquidationPrepaymentDate)
+    d["defeased"] = L.p_DefeasedStatusCode
+    d["val_sec"] = num(L.sum_valuationSecuritizationAmount); d["val_sec_date"] = dt(L.p_valuationSecuritizationDate)
+    d["val_recent"] = num(L.sum_mostRecentValuationAmount); d["val_recent_date"] = dt(L.p_mostRecentValuationDate)
+    d["noi_sec"] = num(L.sum_netOperatingIncomeSecuritizationAmount); d["ncf_sec"] = num(L.sum_netCashFlowFlowSecuritizationAmount)
+    d["rev_sec"] = num(L.sum_revenueSecuritizationAmount)
+    d["fin_sec_date"] = dt(L.p_financialsSecuritizationDate)
+    d["dscr_sec_noi"] = num(L.p_debtServiceCoverageNetOperatingIncomeSecuritizationPercentage)
+    d["dscr_sec_ncf"] = num(L.p_debtServiceCoverageNetCashFlowSecuritizationPercentage)
+    d["fin_start"] = dt(L.p_mostRecentFinancialsStartDate); d["fin_end"] = dt(L.p_mostRecentFinancialsEndDate)
+    d["noi_raw"] = num(L.sum_mostRecentNetOperatingIncomeAmount); d["ncf_raw"] = num(L.sum_mostRecentNetCashFlowAmount)
+    d["rev_raw"] = num(L.sum_mostRecentRevenueAmount); d["opex_raw"] = num(L.sum_operatingExpensesAmount)
+    d["ds_raw"] = num(L.sum_mostRecentDebtServiceAmount).where(lambda x: x > 0)  # 0 = not reported
+    d["dscr_recent_noi"] = num(L.p_mostRecentDebtServiceCoverageNetOperatingIncomePercentage)
+    d["dscr_recent_ncf"] = num(L.p_mostRecentDebtServiceCoverageNetCashFlowpercentage)
+    d["occ"] = num(L.p_mostRecentPhysicalOccupancyPercentage)
+    d["nra"] = num(L.sum_netRentableSquareFeetNumber); d["units"] = num(L.sum_unitsBedsRoomsNumber)
+    d["year_built"] = num(L.p_yearBuiltNumber)
+    d["pi_monthly"] = num(L.totalScheduledPrincipalInterestDueAmount)
+    return d
+
+
+def annualize(d):
+    """Annualize partial-year financials by period months (2.5-24), then snap the factor to 1 when the reported
+    debt service reconciles better to the actual payment x 12 (some filers report annual figures with partial dates)."""
+    mo = ((d.fin_end - d.fin_start).dt.days + 1) / 30.4375
+    date_fac = (12 / mo).where((mo >= 2.5) & (mo <= 24), 1.0)
+    d["fin_months"] = mo.round(1)
+    piece_ds = d.piece_ds
+    r_date = d.ds_raw * date_fac / piece_ds
+    r_one = d.ds_raw / piece_ds
+    is_piece = d.structure.isin(PIECE_CODES)
+    use_one = (~is_piece & ((r_one - 1).abs() < (r_date - 1).abs())) | (is_piece & (r_date < 0.98) & (r_one >= 0.98))
+    fac = np.where(use_one & d.ds_raw.notna(), 1.0, date_fac)
+    d["ann_factor"] = fac
+    d["ann_method"] = np.where(d.ds_raw.isna(), "annualized by financials period (no debt service to reconcile)",
+                               np.where(use_one, "reported period already annual (reconciled to payment)", "annualized by financials period"))
+    for c in ["noi", "ncf", "rev", "ds"]:
+        d[f"{c}_ann"] = d[f"{c}_raw"] * fac
+    return d
+
+
+def payment_terms(d):
+    """Debt service the loan actually pays now (piece basis), remaining IO and amortization months."""
+    paid = months_between(d.first_pay.fillna(d.orig_date + pd.DateOffset(months=1)), d.report_end) + 1
+    d["payments_made"] = paid.clip(lower=0)
+    d["io_full"] = (d.io_term >= d.orig_term - 1) | (d.amort_term.fillna(0) <= 0) & (d.io_term > 0)
+    d["amort_assumed"] = d.amort_term.isna() | (d.amort_term <= 0)
+    amort = d.amort_term.where(d.amort_term > 0, 360)
+    d["io_left"] = np.where(d.io_full, 10_000, (d.io_term - d.payments_made).clip(lower=0))
+    d["amort_left"] = (amort - (d.payments_made - d.io_term).clip(lower=0)).clip(lower=1)
+    d["io_now"] = d.io_left > 0
+    io_ds = d.bal * engine.io_constant(d.rate.fillna(0).to_numpy(), True) * np.where(d.act360, 1.0, 360 / 365)
+    am_ds = np.where(d.pi_monthly > 0, d.pi_monthly * 12, d.bal * engine.amort_constant(d.rate.fillna(0).to_numpy(), d.amort_left.to_numpy()))
+    d["piece_ds"] = np.where(d.io_now, io_ds, am_ds)
+    d["piece_ds_method"] = np.where(d.io_now, "interest-only: balance x rate x 365/360", np.where(d.pi_monthly > 0, "scheduled P&I x 12", "computed from balance, rate and amortization"))
+    return d
+
+
+def test_dates(d):
+    """ARD loans test at the ARD only; others at maturity, or at a later post-modification maturity."""
+    mat_eff = d.mat_mod.where(d.mat_mod.notna() & (d.mat_mod > d.mat), d.mat)
+    d["test_date"] = d.ard.where(d.ard.notna(), mat_eff)
+    d["test_basis"] = np.where(d.ard.notna(), "ARD", np.where(mat_eff > d.mat, "post-modification maturity", "maturity"))
+    d["months_to_test"] = months_between(d.report_end, d.test_date)
+    return d
+
+
+def whole_loan_piece_view(d):
+    """Per-row implied whole loan: piece balance x (whole debt service / piece debt service)."""
+    whole_ds = d.ds_ann.where(d.ds_ann > 0, d.noi_ann / d.dscr_recent_noi.where(d.dscr_recent_noi > 0))
+    ratio = whole_ds / d.piece_ds
+    noi_ok = d.noi_ann > 0
+    sane = ratio.between(0.98, 60) & noi_ok & (d.noi_ann / whole_ds).between(0.3, 10)
+    d["implied_whole_ds"] = whole_ds
+    d["implied_whole_bal"] = (d.bal * ratio).where(sane)
+    return d
+
+
+def norm_name(s):
+    """MGM Grand / 'The Showboat Hotel' / 'Aventura Mall(2)(33)(36)' -> MGMGRAND / SHOWBOATHOTEL / AVENTURAMALL."""
+    s = s.fillna("").str.upper().str.replace(r"\(.*?\)", "", regex=True).str.replace(r"^THE\s+", "", regex=True)
+    s = s.str.replace("&", " AND ", regex=False)
+    return s.str.replace(r"[^A-Z0-9]", "", regex=True)
+
+
+def group_keys(d):
+    """Pari passu groups via union-find over three keys, so one spelling difference does not split a loan:
+    k1 normalized name | maturity month | original rate;
+    k2 first 8 letters of the normalized name | exact origination date (catches a deal that misreports rate or maturity);
+    k3 city | exact origination date | exact maturity date | rate, when the match spans deals and at least one row is
+    note-style (piece code, or asset number like 7-A-1-2). Two whole loans with different names are never joined by k3."""
+    nn = norm_name(d.name)
+    named = nn.str.len() >= 4
+    d["piece_like"] = d.structure.isin(PIECE_CODES) | d.asset.str.match(r"^\d+-?[A-Z]")
+    k1 = nn + "|" + d.mat.dt.strftime("%Y-%m").fillna("") + "|" + d.orig_rate.round(5).astype(str)
+    k2 = nn.str[:8] + "|" + d.orig_date.dt.strftime("%Y-%m-%d").fillna("")
+    k3 = (d.city.fillna("").str.upper().str.strip() + "|" + d.orig_date.dt.strftime("%Y-%m-%d").fillna("") + "|"
+          + d.mat.dt.strftime("%Y-%m-%d").fillna("") + "|" + d.orig_rate.round(5).astype(str))
+    parent = {i: i for i in d.index}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+
+    def link(keys, eligible, need_piece_across_deals=False):
+        for _, idx in d[eligible].groupby(keys[eligible]).groups.items():
+            idx = list(idx)
+            if need_piece_across_deals:
+                sub = d.loc[idx]
+                if sub.deal.nunique() < 2 or not sub.piece_like.any():
+                    continue
+            for j in idx[1:]:
+                parent[find(j)] = find(idx[0])
+
+    link(k1, named)
+    link(k2, named & d.orig_date.notna() & d.piece_like)
+    link(k3, d.city.notna() & d.orig_date.notna(), need_piece_across_deals=True)
+    # companion notes inside one deal: asset 8B / 8A-1 joins asset 8
+    k4 = d.deal + "|" + d.asset.str.extract(r"^(\d+)")[0]
+    link(k4, d.asset.str.match(r"^\d+([A-Z].*)?$") & d.asset.str.extract(r"^(\d+)")[0].notna())
+    d["group"] = [find(i) for i in d.index]
+    return d
+
+
+def reconcile_groups(d):
+    """One whole-loan view per pari passu group: the smallest implied whole loan that covers the sum of the public pieces,
+    built only from pieces with sane NOI and debt service. Its NOI / NCF / debt service / balloon ratio go to every piece."""
+    g = d.groupby("group")
+    d["public_piece_sum"] = g.bal.transform("sum")
+    d["n_rows"] = g.bal.transform("size")
+    d["n_deals"] = g.deal.transform("nunique")
+    multi = (d.n_rows > 1) | d.structure.isin(PIECE_CODES)
+    cand = d[multi & d.implied_whole_bal.notna() & (d.implied_whole_bal >= d.public_piece_sum * 0.98)]
+    best = cand.sort_values("implied_whole_bal").groupby("group").head(1).set_index("group")
+    d["whole_bal"] = d.bal
+    d["whole_bal_method"] = "trust balance (whole loan)"
+    has = multi & d.group.isin(best.index)
+    chosen = d.loc[has, "group"]
+    d.loc[has, "whole_bal"] = np.maximum(chosen.map(best.implied_whole_bal), d.loc[has, "public_piece_sum"])
+    for c in ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "dscr_recent_noi", "dscr_recent_ncf"]:
+        d.loc[has, c] = chosen.map(best[c]).values
+    d.loc[has, "whole_bal_method"] = ("pari passu: whole loan = piece balance x (whole debt service / piece debt service), from "
+                                      + chosen.map(best.deal).astype(str) + "; smallest view covering the public pieces")
+    nob = multi & ~has
+    d.loc[nob, "whole_bal"] = d.loc[nob, "public_piece_sum"]
+    d.loc[nob, "whole_bal_method"] = "pari passu: no sane debt service in any deal; whole loan = sum of public pieces (lower bound)"
+    d["group_whole_chosen_from"] = d.group.map(best.deal) if len(best) else None
+    return d
+
+
+def collapse(d):
+    """One row per loan. Keep the piece with the largest balance as the representative row; list all deals and pieces."""
+    pieces = (d.deal + " #" + d.asset + " (" + d.structure + ", $" + (d.bal / 1e6).round(1).astype(str) + "M)")
+    d["pieces"] = pieces.groupby(d.group).transform(lambda s: "; ".join(s))
+    d["deals"] = d.deal.groupby(d.group).transform(lambda s: "; ".join(sorted(set(s))))
+    rep = d.assign(_has_noi=d.noi_ann.notna() | d.noi_sec.notna()).sort_values(["_has_noi", "bal"], ascending=False)
+    rep = rep.drop_duplicates("group").drop(columns="_has_noi").copy()
+    rep["balance_public"] = rep.public_piece_sum
+    return rep
+
+
+def balloon(d):
+    """Balloon at the test date: ratio from the piece's own terms, applied to the whole loan."""
+    ratio = engine.balloon_at_test(1.0, d.rate.fillna(0).to_numpy(), d.io_left.to_numpy(), d.amort_left.to_numpy(),
+                                   d.months_to_test.clip(lower=0).to_numpy())
+    d["balloon_ratio"] = ratio
+    d["balloon"] = d.whole_bal * ratio
+    d["balloon_public"] = d.balance_public * ratio
+    return d
+
+
+def scope(d, asof):
+    """Exclusions and buckets. Returns the frame with `bucket` and `bucket_reason`."""
+    ptype = d.ptype
+    excl = np.select([d.defeased.eq("X"), ptype.eq("SE"), ptype.eq("CH")],
+                     ["full defeasance (X)", "defeased Treasury collateral (SE)", "co-op (CH)"], "")
+    ss_open = d.ss_transfer.notna() & (d.ss_return.isna() | (d.ss_return < d.ss_transfer))
+    matured = d.months_to_test < 0
+    reasons = []
+    for st, ss, mod, mat, basis in zip(d.status, ss_open, d.modified, matured, d.test_basis):
+        r = []
+        if st in DISTRESS_STATUS:
+            r.append(f"payment status {st}")
+        if ss:
+            r.append("in special servicing")
+        if mod:
+            r.append("modified")
+        if mat:
+            r.append("past ARD, still outstanding" if basis == "ARD" else "matured, still outstanding")
+        reasons.append("; ".join(r))
+    distress = pd.Series(reasons, index=d.index)
+    no_fin = d.noi_ann.isna() & d.noi_sec.isna()
+    d["bucket"] = np.select([excl != "", distress != "", no_fin], ["excluded", "distressed", "insufficient data"], "ranked")
+    d["bucket_reason"] = np.where(excl != "", excl, np.where(distress != "", distress, np.where(no_fin, "no NOI reported (recent or at securitization)", "")))
+    d["partial_defeasance"] = d.defeased.eq("F")
+    return d
