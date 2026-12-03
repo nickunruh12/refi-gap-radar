@@ -28,3 +28,5 @@ Per-page timing of the cached second run (pytest durations, whole test incl. fir
 ```
 
 No linter or type checker is installed in the venv (ruff / mypy not added without asking); `python -m compileall` passes on app, rgr, scripts and tests.
+
+Update 2026-12-02 after review: 38 tests pass, also in a fresh clone of the committed repo. Added checks: Screen with untouched filters shows all 8,394 ranked and 831 distressed loans; amortization 0 = full IO on the private path; AI schemas within the API's structured-output limits (16 union-typed, 24 optional parameters per request, per platform.claude.com structured-outputs docs), so extraction uses plain strings with "" for not found; one-page PDF for MGM Grand (16 pieces); cap rate +/-50 bp scenario on Loan detail.

@@ -7,7 +7,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 | 1 Data | PASS with one explained deviation | 13/14 checks pass; Grand Canal $766.8M vs gate $752.4M (gate figure used one 31-day month x 12; see outputs/qa/stage1_data.md) | 2026-12-02 |
 | 2 Engine | PASS | 13 pytest pass (balloon vs loop $0.01, NOMINAL(EFFECT(5%,2),12)=4.9487%, IO 6% = 6.0833%, DSCR/DY/LTV binding cases, break-even within $1, forward hand example, gap sign); hand checks: 3 real loans (office IO, MF amortizing, retail partial IO) match to $0.00; calibration.md written, 1 range flag (LO DY 13.4%) | 2026-12-02 |
 | 3 Backtest | PASS (reported honestly; one flag fails on the tested subset) | outputs/qa/backtest.md | 2026-12-02 |
-| 4 App | PASS (AI not run live: no key) | outputs/qa/stage4_app.md: 34 pytest pass; 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
+| 4 App | PASS (AI not run live: no key) | outputs/qa/stage4_app.md: 38 pytest pass (also in a fresh clone); 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
 | 5 Deploy prep | DONE, stopped before publishing | requirements.txt pinned, README.md, .streamlit/config.toml, .gitignore (data/raw, data/interim, .venv, secrets); local git commits; deploy steps under Needs Nick | 2026-12-02 |
 | 6 Deliverable drafts | DONE (drafts) | deliverables/: website_copy.md, ai_edge_memo.md, buyer_proposal.md, pitch_outline.md, demo_script.md; numbers only from outputs/qa (base_case.md added for the headline figures) | 2026-12-02 |
 
@@ -75,7 +75,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
   3. `git branch -M main && git push -u origin main` (about 25 MB of parquet files; each is under 50 MB).
   4. Go to https://share.streamlit.io, "Create app", pick the repo, branch `main`, main file `app/Home.py`. Under Advanced settings choose the newest Python offered (3.12 or later; the pins need 3.11+) and paste the secret: `ANTHROPIC_API_KEY = "your-key"`. Deploy.
   5. Open the app link, check Home and the Screen load, then try one query in the query box.
-- Test AI features: set the key, then try the Screen query box and Private loan extraction. Locally: `export RGR_ANTHROPIC_KEY=...` (not ANTHROPIC_API_KEY), then `.venv/bin/streamlit run app/Home.py`. The stage gate also asks for one extraction run on a public OM from ../OMs.zip logged to outputs/qa/ai_extraction.md and 5 sample queries: not done (no key).
+- Test AI features (schemas checked against the API's documented limits, but never sent live): set the key, then try the Screen query box and Private loan extraction. Locally: `export RGR_ANTHROPIC_KEY=...` (not ANTHROPIC_API_KEY), then `.venv/bin/streamlit run app/Home.py`. The stage gate also asks for one extraction run on a public OM from ../OMs.zip logged to outputs/qa/ai_extraction.md and 5 sample queries: not done (no key).
 - Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
 - CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.
 - Hurdle percentiles vs medians: pending decision implemented as 10th/90th percentiles.
