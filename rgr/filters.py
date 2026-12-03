@@ -35,6 +35,14 @@ def _month(s, end=False):
     return (p.end_time if end else p.start_time).normalize()
 
 
+BUCKET_SKIP = ("flags", "bands")  # distressed / insufficient-data loans are not sized, so flags and gap bands do not apply
+
+
+def bucket_filters(f):
+    """The Screen filters that apply to the distressed and insufficient-data tabs."""
+    return {k: v for k, v in f.items() if k not in BUCKET_SKIP}
+
+
 def apply_filters(df, f):
     """Return the rows of `df` (a results frame) that pass every non-empty filter in `f`."""
     f = {k: v for k, v in (f or {}).items() if v not in (None, "", [])}

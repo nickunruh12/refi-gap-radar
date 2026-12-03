@@ -83,6 +83,10 @@ Decision I made (for Nick to confirm): a loan paid off more than 31 days after i
 4. Tables show blank cells instead of "None" (app/ui.py `blank`, used by every table); the query box shows the model's explanation once, or one fixed sentence (rgr/ai.py `unmapped_message`).
 Hidden stress on ranked loans: 455 -> 390. Matched loan by loan (old ID found in the new pieces list): 42 to insufficient data, 15 by the annualization rule, 7 now on a real nonzero NOI, 1 whose pari passu row was renamed and is not flagged; none entered.
 
+## Screen tab fixes 2026-12-03
+- Already distressed and Insufficient data tabs now use the ranked table's headers and $M balances, plus a Reason column (app/ui.py `bucket_table`), with blank cells.
+- Both tabs apply the same sidebar and question-box filters as Ranked, except flags and gap bands, which do not apply to unsized loans (rgr/filters.py `bucket_filters`); a note under each tab says so. Tests: tests/test_app_pages.py (54 pass, ruff clean).
+
 ## Stage 3 numbers (re-run 2026-12-03 after spot-check fixes; flagged as of Dec 2023, outcomes tracked through Nov 2026; 6,811 observed loans, 6.3% bad)
 - Hidden stress: 244 flagged, 22.5% vs 5.6% (4.0x), recall 12.9%.
 - Refi gap: 2,767 flagged, 9.0% vs 4.4% (2.08x), recall 58.7%.

@@ -86,3 +86,32 @@ def test_private_loan_manual_entry_runs():
     assert not at.exception, at.exception
     assert _metric(at, "Payoff at test date") == "$50.0M"
     assert any("Peers:" in str(md.value) for md in at.markdown)
+
+
+def test_bucket_tabs_readable_headers_and_money_in_millions():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+    import ui
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    for bucket in ["distressed", "insufficient data"]:
+        rows = r[r.bucket == bucket]
+        t = ui.bucket_table(rows)
+        assert list(t.columns) == ["Property", "City", "State", "Type", "Test date", "Balance ($M)", "Deal(s)", "Reason"]
+        assert t["Balance ($M)"].max() == round(rows.whole_bal.max() / 1e6, 2)
+        assert "None" not in ui.blank(t).to_html()
+
+
+def test_bucket_tabs_follow_filters_except_flags_and_bands():
+    from rgr.filters import BUCKET_SKIP, apply_filters, bucket_filters
+    f = {"ptypes": ["OF"], "states": ["NY"], "flags": ["Hidden stress"], "bands": ["over 25%"]}
+    assert bucket_filters(f) == {"ptypes": ["OF"], "states": ["NY"]} and set(BUCKET_SKIP) == {"flags", "bands"}
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    d = r[r.bucket == "distressed"]
+    kept = apply_filters(d, bucket_filters(f))
+    assert len(kept) == ((d.ptype == "OF") & (d.state == "NY")).sum() > 0
+    at = _app().run()
+    at.switch_page("pages/1_Screen.py").run()
+    at.sidebar.multiselect[0].select("OF").run()
+    assert len(at.dataframe[1].value) == (d.ptype == "OF").sum()
+    assert len(at.dataframe[2].value) == ((r.bucket == "insufficient data") & (r.ptype == "OF")).sum()

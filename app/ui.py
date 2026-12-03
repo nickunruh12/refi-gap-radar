@@ -100,6 +100,17 @@ def table(df):
     return t.rename(columns=TABLE_COLS)
 
 
+BUCKET_COLS = {"name": "Property", "city": "City", "state": "State", "ptype": "Type", "test_date": "Test date",
+               "whole_bal": "Balance ($M)", "deals": "Deal(s)", "bucket_reason": "Reason"}
+
+
+def bucket_table(df):
+    """Distressed / insufficient-data tabs: same headers and $M money as the ranked table, plus the reason."""
+    t = df[list(BUCKET_COLS)].copy()
+    t["whole_bal"] = (t.whole_bal / 1e6).round(2)
+    return t.rename(columns=BUCKET_COLS)
+
+
 pd.set_option("styler.render.max_elements", 5_000_000)
 
 
@@ -123,4 +134,4 @@ def dataframe(df, **kw):
     return st.dataframe(blank(df), **kw)
 
 
-__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "calibration", "dataframe", "footer", "header", "hurdle_basis", "m", "p", "results", "table", "zip_map"]
+__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "bucket_table", "calibration", "dataframe", "footer", "header", "hurdle_basis", "m", "p", "results", "table", "zip_map"]

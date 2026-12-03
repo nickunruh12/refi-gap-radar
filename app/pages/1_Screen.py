@@ -5,7 +5,7 @@ import ui
 
 from rgr import ai
 from rgr.export import to_csv
-from rgr.filters import BANDS, PTYPES, apply_filters, describe
+from rgr.filters import BANDS, PTYPES, apply_filters, bucket_filters, describe
 
 ui.header("Screen", "Ranked by refi gap as a share of the balloon (forward base case, like-for-like refinance).")
 basis = ui.hurdle_basis()
@@ -70,13 +70,17 @@ with tab_r:
     if pick and st.button("Open"):
         st.session_state.loan_id = pick
         st.switch_page("pages/2_Loan_detail.py")
+BUCKET_NOTE = ("Filters applied here: test date, property type, state, metro, vintage, coupon, balance and issuer / deal "
+               "(sidebar and question box). Flag and gap-band filters do not apply: these loans are not sized.")
+fb = bucket_filters(f)
 with tab_d:
-    d = apply_filters(r[r.bucket == "distressed"], f)
+    d = apply_filters(r[r.bucket == "distressed"], fb)
     st.caption("Already in trouble (payment status 1-6, open special servicing, modified, or matured / past ARD unpaid). Shown separately, not ranked.")
-    t = ui.table(d); t.insert(4, "Why distressed", d.bucket_reason.values)
-    ui.dataframe(t, hide_index=True, width="stretch")
+    st.caption(BUCKET_NOTE)
+    ui.dataframe(ui.bucket_table(d), hide_index=True, width="stretch")
 with tab_i:
-    i = r[r.bucket == "insufficient data"]
-    st.caption("No NOI reported at securitization or recently: the refi test cannot run.")
-    ui.dataframe(i[["name", "city", "state", "ptype", "whole_bal", "deals", "bucket_reason"]], hide_index=True, width="stretch")
+    i = apply_filters(r[r.bucket == "insufficient data"], fb)
+    st.caption("No NOI reported at securitization or recently (a figure reported as 0 counts as not reported): the refi test cannot run.")
+    st.caption(BUCKET_NOTE)
+    ui.dataframe(ui.bucket_table(i), hide_index=True, width="stretch")
 ui.footer()
