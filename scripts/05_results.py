@@ -11,7 +11,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rgr import calibrate, flags, refi  # noqa: E402
+from rgr import calibrate, flags, refi
 
 KEEP = ["loan_id", "deal", "deals", "pieces", "asset", "structure", "name", "address", "city", "state", "zip", "county", "cbsa", "cbsa_title",
         "ptype", "ptype_source", "nprops", "orig_date", "orig_amt", "orig_term", "io_term", "amort_term", "io_full", "amort_assumed",

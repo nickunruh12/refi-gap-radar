@@ -20,12 +20,12 @@ AGENCY = {"spread": 0.0145, "dscr_min": 1.25, "ltv_max": 0.80, "term": 10, "amor
 
 STRUCTURES = {
     "like-for-like": None,
-    "3-year floating bridge (IO)": dict(rate_type="floating", term=3, amort="io", kind="bridge"),
-    "5-year floating (IO)": dict(rate_type="floating", term=5, amort="io", kind="floating"),
-    "5-year fixed": dict(rate_type="fixed", term=5, kind="fixed"),
-    "7-year fixed": dict(rate_type="fixed", term=7, kind="fixed"),
-    "10-year fixed": dict(rate_type="fixed", term=10, kind="fixed"),
-    "Agency 10-year fixed (multifamily)": dict(rate_type="fixed", term=10, amort="amortizing", kind="agency"),
+    "3-year floating bridge (IO)": {"rate_type": "floating", "term": 3, "amort": "io", "kind": "bridge"},
+    "5-year floating (IO)": {"rate_type": "floating", "term": 5, "amort": "io", "kind": "floating"},
+    "5-year fixed": {"rate_type": "fixed", "term": 5, "kind": "fixed"},
+    "7-year fixed": {"rate_type": "fixed", "term": 7, "kind": "fixed"},
+    "10-year fixed": {"rate_type": "fixed", "term": 10, "kind": "fixed"},
+    "Agency 10-year fixed (multifamily)": {"rate_type": "fixed", "term": 10, "amort": "amortizing", "kind": "agency"},
 }
 AMORT_CHOICES = ["same as current loan", "amortizing (30-year)", "full interest-only", "partial IO (first half of term)"]
 
@@ -97,7 +97,7 @@ def hurdles(loans, s, cal, basis="limit"):
     basis "limit" = lender's limit (P10 DSCR / DY, P90 LTV); "median" = typical lender (median of recent originations)."""
     ct = cal_type(loans.ptype).to_numpy()
     c = cal.set_index("ctype")
-    get = lambda col: c[col].reindex(ct).to_numpy(float)  # noqa: E731
+    get = lambda col: c[col].reindex(ct).to_numpy(float)
     d, y, v = HURDLE_BASES[basis]
     h = pd.DataFrame({"dscr_min": get(d), "dy_min": get(y), "ltv_max": get(v),
                       "spread": get("spread"), "cap": get("cap")}, index=loans.index)
@@ -124,7 +124,7 @@ def hurdles(loans, s, cal, basis="limit"):
 def run(loans, cal, asof, structure="like-for-like", amort_choice="same as current loan", overrides=None, backtest=False, hurdle_basis="limit"):
     """Vectorized refi test. `overrides` (all optional, scalars): dscr_min, dy_min, ltv_max, cap, spread, cost_pct,
     noi_growth (annual, to the test date), rate_shift (added to the all-in rate), cap_shift."""
-    o = dict(cost_pct=0.015, noi_growth=0.0, rate_shift=0.0, cap_shift=0.0)
+    o = {"cost_pct": 0.015, "noi_growth": 0.0, "rate_shift": 0.0, "cap_shift": 0.0}
     o.update({k: v for k, v in (overrides or {}).items() if v is not None})
     loans = loans.reset_index(drop=True)
     s = structure_frame(loans, structure, amort_choice)

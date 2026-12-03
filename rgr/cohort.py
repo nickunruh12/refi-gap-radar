@@ -10,12 +10,12 @@ MIN_N = 10
 
 def _levels(x):
     t, yr, c = x["ptype"], x["year"], x["rate"]
-    base = lambda d: (d.ptype == t)  # noqa: E731
-    yr0 = lambda d: d.orig_date.dt.year == yr  # noqa: E731
-    yr2 = lambda d: (d.orig_date.dt.year - yr).abs() <= 2  # noqa: E731
-    c50 = lambda d: (d.rate - c).abs() <= 0.005  # noqa: E731
-    c100 = lambda d: (d.rate - c).abs() <= 0.010  # noqa: E731
-    cbsa = lambda d: d.cbsa == x["cbsa"]  # noqa: E731
+    base = lambda d: (d.ptype == t)
+    yr0 = lambda d: d.orig_date.dt.year == yr
+    yr2 = lambda d: (d.orig_date.dt.year - yr).abs() <= 2
+    c50 = lambda d: (d.rate - c).abs() <= 0.005
+    c100 = lambda d: (d.rate - c).abs() <= 0.010
+    cbsa = lambda d: d.cbsa == x["cbsa"]
     return [
         ("type + CBSA + zip + origination year + coupon +/-50 bp", lambda d: base(d) & cbsa(d) & (d.zip == x["zip"]) & yr0(d) & c50(d)),
         ("type + CBSA + origination year + coupon +/-50 bp", lambda d: base(d) & cbsa(d) & yr0(d) & c50(d)),

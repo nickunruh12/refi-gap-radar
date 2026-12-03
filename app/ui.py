@@ -9,9 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from rgr.export import DISCLAIMER  # noqa: E402
-from rgr import flags, refi  # noqa: E402
-from rgr.flags import FLAG_NAMES  # noqa: E402
+from rgr import flags, refi
+from rgr.export import DISCLAIMER
+from rgr.flags import FLAG_NAMES
 
 ASOF = "2026-12-01"
 ASOF_NOTE = ("Data as of 2026-12-01: latest Schedule AL (EX-102) filing per CMBS trust on SEC EDGAR (2026 Q3-Q4 index); "
@@ -100,4 +100,4 @@ def table(df):
     return t.rename(columns=TABLE_COLS)
 
 
-__all__ = ["ROOT", "ASOF", "FLAG_NAMES", "results", "hurdle_basis", "calibration", "zip_map", "backtest", "header", "footer", "m", "p", "table"]
+__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "calibration", "footer", "header", "hurdle_basis", "m", "p", "results", "table", "zip_map"]

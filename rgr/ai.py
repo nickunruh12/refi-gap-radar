@@ -23,7 +23,7 @@ def get_key():
     try:
         import streamlit as st
         key = st.secrets.get("ANTHROPIC_API_KEY")
-    except Exception:  # no secrets.toml, or not running under Streamlit
+    except Exception:  # noqa: BLE001 - no secrets.toml, or not running under Streamlit (error types vary by version)
         key = None
     return key or os.environ.get("RGR_ANTHROPIC_KEY") or None
 
@@ -41,12 +41,10 @@ def _call(client, **kw):
 
 
 # ---------- (1) document extraction ----------
-# API limit: at most 16 union-typed (nullable) parameters per request, so extraction uses plain strings
-# with "" meaning not found (docs: platform.claude.com/docs/en/build-with-claude/structured-outputs, complexity limits).
-def _field():
-    s = {"type": "string"}
-    return {"type": "object", "additionalProperties": False, "required": ["value", "document", "page", "quote"],
-            "properties": {"value": s, "document": s, "page": s, "quote": s}}
+# API limits: at most 16 union-typed (nullable) parameters per request, so extraction uses plain strings with ""
+# meaning not found; and the compiled grammar must stay small, so the fields come back as ONE list of
+# {field, value, document, page, quote} items rather than one object per field (a 22-object schema was rejected live
+# on 2026-12-03: "The compiled grammar is too large"). extract() turns the list back into {field: {...}}.
 
 
 FIELDS = {
@@ -74,7 +72,10 @@ def extraction_schema():
     ten = {"type": "object", "additionalProperties": False, "required": ["name", "sf", "lease_expiration", "annual_rent", "document", "page"],
            "properties": {"name": {"type": "string"}, "sf": {"type": "string"}, "lease_expiration": {"type": "string"},
                           "annual_rent": {"type": "string"}, "document": {"type": "string"}, "page": {"type": "string"}}}
-    props = {k: _field() for k in FIELDS}
+    s = {"type": "string"}
+    item = {"type": "object", "additionalProperties": False, "required": ["field", "value", "document", "page", "quote"],
+            "properties": {"field": {"type": "string", "enum": list(FIELDS)}, "value": s, "document": s, "page": s, "quote": s}}
+    props = {"fields": {"type": "array", "items": item}}
     props["noi_candidates"] = {"type": "array", "items": noi}
     props["tenants"] = {"type": "array", "items": ten}
     props["alternatives"] = {"type": "array", "items": {"type": "object", "additionalProperties": False,
@@ -85,7 +86,7 @@ def extraction_schema():
 
 
 EXTRACT_PROMPT = """You are reading commercial real estate loan and property documents for ONE property.
-Fill every field of the schema. For each value give the file name, the page (PDF page number, or sheet name for a spreadsheet) and the exact line you read it from.
+List every field below in "fields" (one item per field name). For each value give the file name, the page (PDF page number, or sheet name for a spreadsheet) and the exact line you read it from.
 Rules:
 - Only report values printed in the documents. If a value is not in the documents, return "" (empty string) for value, document, page and quote. Never estimate or compute a value. Write numbers as printed digits (e.g. 1250000 or 4.25).
 - Loan terms come from a loan agreement, promissory note, servicer statement or existing-loan term sheet. NOI comes from a T-12 operating statement; property facts from the offering memorandum (OM).
@@ -130,7 +131,17 @@ def extract(files, client=None):
     text = next((b.text for b in resp.content if b.type == "text"), None)
     if not text:
         return None, "No extraction returned."
-    return _blank_to_none(json.loads(text)), "ok"
+    return _by_field(_blank_to_none(json.loads(text))), "ok"
+
+
+def _by_field(raw):
+    """{"fields": [{field, value, ...}]} -> {field: {value, document, page, quote}}; a field not returned = not found."""
+    none = {"value": None, "document": None, "page": None, "quote": None}
+    got = {}
+    for it in raw.pop("fields", None) or []:
+        if it.get("field") in FIELDS and got.get(it["field"], none)["value"] is None:
+            got[it["field"]] = {k: it.get(k) for k in none}
+    return {**{k: got.get(k, dict(none)) for k in FIELDS}, **{k: raw.get(k) or [] for k in ("noi_candidates", "tenants", "alternatives")}}
 
 
 def _blank_to_none(x):
@@ -173,5 +184,15 @@ def query_to_filters(text, asof, client=None):
     if use is None:
         reply = " ".join(b.text for b in resp.content if b.type == "text").strip()
         return None, f"Could not map that to the screen's filters; nothing changed. {reply}".strip()
-    f = {k: v for k, v in dict(use.input).items() if k in FILTER_KEYS and v not in (None, "", [])}
+    f = {k: v for k, v in ((k, _clean(v)) for k, v in dict(use.input).items()) if k in FILTER_KEYS and v not in (None, "", [])}
     return f, "ok"
+
+
+def _clean(v):
+    """Drop blank and null-like text the model sometimes writes instead of null (seen live: deal=" nu ll")."""
+    if isinstance(v, list):
+        return [x for x in (_clean(x) for x in v) if x not in (None, "")]
+    if isinstance(v, str):
+        v = v.strip()
+        return None if "".join(v.split()).lower() in ("", "null", "none") else v
+    return v

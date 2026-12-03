@@ -3,8 +3,8 @@ import re
 
 import pandas as pd
 import streamlit as st
-
 import ui
+
 from rgr import ai, cohort, export, flags, private, refi
 from rgr.filters import PTYPES
 
@@ -21,7 +21,7 @@ if st.button("Extract fields with AI", disabled=not (files and key_ok)):
     with st.spinner("Reading documents..."):
         try:
             out, msg = ai.extract([(f.name, f.getvalue()) for f in files])
-        except Exception as e:  # API or file errors: show, keep manual entry working
+        except Exception as e:  # noqa: BLE001 - any API or file error is shown; manual entry keeps working
             out, msg = None, f"Extraction failed: {e}"
     if out is None:
         st.error(msg)

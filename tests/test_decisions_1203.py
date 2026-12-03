@@ -52,8 +52,8 @@ def test_rollover_is_context_not_a_chip():
 
 
 def _r(**kw):
-    base = dict(ss_now=pd.NaT, mod_now=pd.NaT, bal_now=float("nan"), status_now="0", paid_through_now=pd.NaT,
-                report_end_now=pd.Timestamp("2026-11-10"), test_date=pd.Timestamp("2024-06-05"), liq_code_now=None, liq_date_now=pd.NaT)
+    base = {"ss_now": pd.NaT, "mod_now": pd.NaT, "bal_now": float("nan"), "status_now": "0", "paid_through_now": pd.NaT,
+                "report_end_now": pd.Timestamp("2026-11-10"), "test_date": pd.Timestamp("2024-06-05"), "liq_code_now": None, "liq_date_now": pd.NaT}
     return pd.Series({**base, **kw})
 
 

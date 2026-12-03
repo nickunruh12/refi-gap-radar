@@ -14,7 +14,8 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rgr import growth, normalize as nz  # noqa: E402
+from rgr import growth
+from rgr import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[1]
 INTERIM = ROOT / "data" / "interim"
@@ -69,8 +70,8 @@ def backfill_types(d, label, labels):
     hit = d.group.map(grp)
     fill = d.ptype.isna() & hit.notna()
     d.loc[fill, "ptype"] = hit[fill]; d.loc[fill, "ptype_source"] = "from another piece of the same pari passu loan"
-    for label in labels:
-        o = fold_subrows(pd.read_parquet(INTERIM / f"{label}_loans.parquet"))[["cik", "assetNumber", "p_propertyTypeCode", "p_propertyName", "p_propertyCity"]]
+    for other in labels:
+        o = fold_subrows(pd.read_parquet(INTERIM / f"{other}_loans.parquet"))[["cik", "assetNumber", "p_propertyTypeCode", "p_propertyName", "p_propertyCity"]]
         o = o.dropna(subset=["p_propertyTypeCode"])
         o["p_propertyTypeCode"] = o.p_propertyTypeCode.replace({"98": "OT"})
         by_asset = o.drop_duplicates(["cik", "assetNumber"]).set_index(["cik", "assetNumber"]).p_propertyTypeCode
@@ -79,12 +80,12 @@ def backfill_types(d, label, labels):
         miss = d.ptype.isna()
         hit = pd.Series(pd.MultiIndex.from_arrays([d.cik, d.asset]).map(by_asset), index=d.index)
         fill = miss & hit.notna()
-        d.loc[fill, "ptype"] = hit[fill]; d.loc[fill, "ptype_source"] = f"backfilled from {label} filing (same deal, asset)"
+        d.loc[fill, "ptype"] = hit[fill]; d.loc[fill, "ptype_source"] = f"backfilled from {other} filing (same deal, asset)"
         miss = d.ptype.isna()
         key = d.name.str.upper().str.strip() + "|" + d.city.str.upper().str.strip()
         hit = key.map(by_name)
         fill = miss & hit.notna()
-        d.loc[fill, "ptype"] = hit[fill]; d.loc[fill, "ptype_source"] = f"backfilled from {label} filing (same property name, city)"
+        d.loc[fill, "ptype"] = hit[fill]; d.loc[fill, "ptype_source"] = f"backfilled from {other} filing (same property name, city)"
     d["ptype_source"] = d.ptype_source.where(d.ptype.notna(), "missing")
     d["ptype"] = d.ptype.fillna("ZZ")
     return d

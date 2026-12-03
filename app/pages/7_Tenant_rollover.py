@@ -1,8 +1,8 @@
 """Screen 7: top tenants whose leases expire 12-36 months from the snapshot, with their loan's test date and gap."""
 import pandas as pd
 import streamlit as st
-
 import ui
+
 from rgr.filters import PTYPES
 from rgr.normalize import LONG_LEASE_TYPES
 

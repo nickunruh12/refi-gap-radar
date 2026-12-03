@@ -1,6 +1,5 @@
 """Screen 5: backtest of the Dec 2023 flags against outcomes through Nov 2026."""
 import streamlit as st
-
 import ui
 
 ui.header("Backtest", "Did the flags, computed with only what was known on 2023-12-29, point at the loans that later went bad?")

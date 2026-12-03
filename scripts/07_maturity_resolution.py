@@ -23,7 +23,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from importlib import import_module  # noqa: E402
+from importlib import import_module
 
 fetch = import_module("01_fetch_latest")  # same User-Agent, SSL and retry logic
 CACHE = ROOT / "data/raw/ex102_resolve"
@@ -123,8 +123,8 @@ def main():
     for i, r in enumerate(u.itertuples()):
         fl = filings(r.cik)
         k = last_appearance(r.cik, r.asset, fl) if fl else None
-        rec = dict(loan_id=r.loan_id, name=r.name, deal=r.deal, cik=r.cik, asset=r.asset, test_date=r.test_date.date(),
-                   n_filings_checked=len(fl))
+        rec = {"loan_id": r.loan_id, "name": r.name, "deal": r.deal, "cik": r.cik, "asset": r.asset, "test_date": r.test_date.date(),
+                   "n_filings_checked": len(fl)}
         if k is None:
             rec.update(resolution="still unknown", basis="asset not found in any ABS-EE filing after 2023-12-29")
         else:

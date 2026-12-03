@@ -16,6 +16,8 @@ AI features (the Screen query box and document extraction) need an Anthropic API
 
 Tests: `.venv/bin/python -m pytest -q tests/`
 
+Lint: `.venv/bin/pip install ruff==0.17.6` (development only; not in requirements.txt, which is what Streamlit Cloud installs), then `.venv/bin/ruff check rgr app scripts tests`.
+
 ## Data sources (all public)
 - SEC EDGAR ABS-EE filings, exhibit EX-102 (Schedule AL asset data); code meanings from the EDGAR ABS XML Technical Specification v1.4.
 - FRED Treasury constant-maturity yields (1-30 years) and SOFR, 2026-12-01; backtest uses 2023-12-29.
@@ -32,8 +34,9 @@ Universe: latest filing per CMBS trust in the EDGAR 2026 Q3-Q4 index (364 trusts
 - An estimate from public filings and forward curves, not a quote or investment advice. Forward rates are market-implied, not forecasts.
 - Financials in Schedule AL are often stale or partial-year; stale NOI is grown at historical same-store rates and labeled "estimated".
 - Floating spreads and bridge / agency terms come from public market surveys, not from the filings (no floating originations in the conduit data).
-- The backtest covers Dec 2023 flags against outcomes through Nov 2026; only 314 loans reached their test date in that window (see `outputs/qa/backtest.md`).
+- The backtest covers loans flagged as of Dec 2023, with outcomes tracked through Nov 2026; only 314 loans reached their test date in that window, and 7 of them could not be resolved from the filings (see `outputs/qa/backtest.md` and `outputs/qa/maturity_resolution.csv`).
 - Private-path NCF is before TI/LC reserves.
+- Money math uses floating-point numbers (pandas float64), not decimal types, so the engine can run all 12,000+ loans at once. Rounding happens only for display. The three hand-checked loans (office IO, multifamily amortizing, retail partial IO) match the engine to the cent (`outputs/qa/hand_checks.md`), and a test pins the balloon to an independent amortization loop within $0.01.
 
 ## Layout
 - `scripts/` numbered pipeline (fetch, parse, normalize, zip-to-CBSA, results, backtest) and QA report scripts.

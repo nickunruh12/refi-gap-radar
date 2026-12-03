@@ -30,7 +30,7 @@ def main():
             print("noabs", name); continue
         date, acc = abs_ee[0][0], abs_ee[0][1].replace("-", "")
         out = out_dir / f"{cik}_{date}.xml"
-        rec = dict(cik=cik, name=name, date=date, acc=acc, file=str(out.relative_to(ROOT)))
+        rec = {"cik": cik, "name": name, "date": date, "acc": acc, "file": str(out.relative_to(ROOT))}
         if not (out.exists() and out.stat().st_size > 1000):
             idx = fetch.get(f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/index.json"); time.sleep(0.15)
             items = [x["name"] for x in json.loads(idx)["directory"]["item"]] if idx else []

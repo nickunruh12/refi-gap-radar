@@ -174,7 +174,7 @@ def group_keys(d):
         return i
 
     def link(keys, eligible, need_piece_across_deals=False):
-        for _, idx in d[eligible].groupby(keys[eligible]).groups.items():
+        for idx in d[eligible].groupby(keys[eligible]).groups.values():
             idx = list(idx)
             if need_piece_across_deals:
                 sub = d.loc[idx]

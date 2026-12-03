@@ -73,7 +73,7 @@ def main():
     check("Every in-scope loan has a test date", bool(has_test.all()), f"{(~has_test).sum()} missing")
     check("Every in-scope loan has a balloon or a named reason", bool(has_balloon.all()), f"{(~has_balloon).sum()} missing")
 
-    out = ["# Stage 1 data gate", "", f"Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-of 2026-12-01.", "",
+    out = ["# Stage 1 data gate", "", "Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-of 2026-12-01.", "",
            "| Check | Result | Detail |", "|---|---|---|", *lines, "",
            "## Universe", "", loans.groupby("bucket").agg(loans=("loan_id", "size"), whole_bal_bn=("whole_bal", lambda s: round(s.sum() / 1e9, 1)), public_bal_bn=("balance_public", lambda s: round(s.sum() / 1e9, 1))).to_markdown(), "",
            "Excluded by reason: " + str(loans[loans.bucket == "excluded"].bucket_reason.value_counts().to_dict()), "",

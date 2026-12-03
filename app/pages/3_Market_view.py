@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-
 import ui
+
 from rgr.filters import PTYPES
 
 ui.header("Market view", "Where the refinance gap sits, by vintage and coupon, and when it comes due.")
@@ -26,7 +26,7 @@ h["gap_share"] = np.where(h.balloon > 0, h.gap / h.balloon * 100, np.nan)
 grid = h.pivot(index="vintage", columns="coupon_band", values="gap_share").reindex(columns=labels)
 counts = h.pivot(index="vintage", columns="coupon_band", values="n").reindex(index=grid.index, columns=labels)
 fig = px.imshow(grid.round(1), text_auto=".0f", aspect="auto", color_continuous_scale=["#FFFFFF", "#9DB4CF", "#1F3A5F"],
-                labels=dict(x="Current coupon", y="Origination year", color="Gap % of balloon"))
+                labels={"x": "Current coupon", "y": "Origination year", "color": "Gap % of balloon"})
 fig.update_traces(customdata=counts.fillna(0).to_numpy()[..., None], hovertemplate="%{y} / %{x}: %{z:.1f}% gap, %{customdata[0]:.0f} loans<extra></extra>")
 st.plotly_chart(fig, width="stretch")
 

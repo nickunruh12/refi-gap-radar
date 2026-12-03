@@ -107,8 +107,9 @@ def test_cohort_ladder(res):
 
 
 def test_pdf_is_one_page_for_long_pari_passu_loan(res):
-    from pypdf import PdfReader
     import io
+
+    from pypdf import PdfReader
     r = res[res.name.str.contains("MGM Grand", case=False, na=False)].iloc[0].to_dict()
     assert len(PdfReader(io.BytesIO(export.loan_pdf(r, ASOF))).pages) == 1
 
@@ -139,6 +140,13 @@ def test_query_to_filters_tool_call():
     assert c.kw["tools"][0]["strict"] is True and "temperature" not in c.kw
 
 
+def test_query_drops_null_like_text():
+    # seen live 2026-12-03: the model returned deal=" nu ll" instead of null, which would empty the screen
+    use = SimpleNamespace(type="tool_use", name="set_filters", input={"ptypes": ["RT"], "deal": " nu ll", "cbsa": "None", "states": ["  "]})
+    f, _ = ai.query_to_filters("retail loans", ASOF, client=FakeClient([use], "tool_use"))
+    assert f == {"ptypes": ["RT"]}
+
+
 def test_query_unmappable_changes_nothing():
     c = FakeClient([SimpleNamespace(type="text", text="The screen has no sponsor field.")])
     f, msg = ai.query_to_filters("loans by Blackstone", ASOF, client=c)
@@ -146,11 +154,14 @@ def test_query_unmappable_changes_nothing():
 
 
 def test_extract_parses_json_and_handles_refusal():
-    payload = {k: {"value": "", "document": "", "page": "", "quote": ""} for k in ai.FIELDS}
-    payload |= {"noi_candidates": [], "tenants": [], "alternatives": []}
+    payload = {"fields": [{"field": "city", "value": "Cleveland", "document": "om.pdf", "page": "1", "quote": "Cleveland, Ohio"},
+                          {"field": "zip", "value": "", "document": "", "page": "", "quote": ""}],
+               "noi_candidates": [], "tenants": [], "alternatives": []}
     c = FakeClient([SimpleNamespace(type="text", text=json.dumps(payload))])
     out, msg = ai.extract([("t12.csv", b"NOI,100")], client=c)
-    assert msg == "ok" and out["name"]["value"] is None
+    assert msg == "ok" and out["name"]["value"] is None and out["zip"]["value"] is None  # missing and blank = not found
+    assert out["city"] == {"value": "Cleveland", "document": "om.pdf", "page": "1", "quote": "Cleveland, Ohio"}
+    assert set(ai.FIELDS) <= set(out)
     assert c.kw["output_config"]["format"]["type"] == "json_schema"
     out, msg = ai.extract([("t12.csv", b"x")], client=FakeClient([], "refusal"))
     assert out is None and "declined" in msg

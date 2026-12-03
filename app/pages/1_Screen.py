@@ -1,8 +1,8 @@
 """Screen 1: filter and rank loans by refi gap."""
 import pandas as pd
 import streamlit as st
-
 import ui
+
 from rgr import ai
 from rgr.export import to_csv
 from rgr.filters import BANDS, PTYPES, apply_filters, describe

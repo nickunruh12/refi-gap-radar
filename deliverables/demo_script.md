@@ -7,7 +7,7 @@ Before recording, open the app with the API key set, so the query box and extrac
 
 ## Screen (0:25)
 Click Screen. In the sidebar pick office and drag the test-date window to 2027 to 2028.
-"Each row is one loan, with pari passu pieces combined. Balloon, the largest new loan a lender would size, the gap and the test that binds. The flags on the right are separate signals for hidden stress, stale value, rollover and NOI at risk."
+"Each row is one loan, with pari passu pieces combined. Balloon, the largest new loan a lender would size, the gap and the test that binds. The flags on the right are separate signals for hidden stress, stale value and NOI at risk."
 Type in the query box: "retail loans in Florida maturing before 2029 with a gap over 10%." Press Apply.
 "The question becomes filters, and the tool shows exactly which ones it applied."
 Click Download CSV.
@@ -30,4 +30,4 @@ Confirm the fields, click Run refi test, and scroll to the cohort benchmark.
 
 ## Close (3:40)
 Open Backtest.
-"We froze the tool at December 2023. Loans it flagged with a gap went bad at 9.0%, against 4.2% for the rest. The trouble showed up about 20 months after that snapshot."
+"We froze the tool at December 2023 and tracked every loan through November 2026. Loans flagged for hidden stress went bad at about 3.6 times the rate of unflagged loans, and the refi-gap flag caught 60% of the loans that went bad."

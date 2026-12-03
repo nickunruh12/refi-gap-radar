@@ -4,6 +4,7 @@ Writes outputs/qa/calibration.md and outputs/qa/hand_checks.md. The hand check r
 Python (month-by-month loop, curve read straight from the FRED CSVs) and compares to the engine's stored result.
 Exit 1 if any hand check differs by more than $1.
 """
+import itertools
 import sys
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rgr.normalize import TYPE_NAMES  # noqa: E402
+from rgr.normalize import TYPE_NAMES
 
 CROSS = {
     "ALL": "CBRE Q3 2026 (all CBRE-closed): DSCR 1.32x, DY 9.5%, commercial LTV 64.3% (press release; CBRE reports an average LTV, ours is a maximum); Trepp 2026 conduit: 1.89x, 13.20%, 58.5%",
@@ -67,7 +68,6 @@ def hand(r, asof="2026-12-01"):
     bal, rate = r["whole_bal"], r["rate"]
     io_full = bool(r["io_full"])
     amort = r["amort_term"] if r["amort_term"] and r["amort_term"] > 0 else 360
-    paid = max(0, (r["report_end"].year - r["orig_date"].year) * 12 + (r["report_end"].month - r["orig_date"].month))
     months = r["months_to_test"]
     w(f"1. Balance now (reportPeriodEndActualBalanceAmount, whole loan: {r['whole_bal_method']}): ${bal:,.2f}. Rate (reportPeriodInterestRatePercentage) {rate:.4%}.")
     if io_full:
@@ -97,7 +97,7 @@ def hand(r, asof="2026-12-01"):
             return eff[ts[0]]
         if t >= ts[-1]:
             return eff[ts[-1]]
-        for a, b2 in zip(ts, ts[1:]):
+        for a, b2 in itertools.pairwise(ts):
             if a <= t <= b2:
                 return eff[a] + (eff[b2] - eff[a]) * (t - a) / (b2 - a)
     t1 = max(0.0, (r["test_date"] - pd.Timestamp(asof)).days / 365.25)

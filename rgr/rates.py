@@ -8,7 +8,7 @@ Conventions:
   # ponytail: par-as-zero approximation, error is a few bp at 2026 curve slopes; bootstrap zeros if precision matters.
 """
 import json
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -37,7 +37,7 @@ def monthly_to_bey(m):
     return 2 * ((1 + np.asarray(m, dtype=float) / 12) ** 6 - 1) if np.ndim(m) else float(2 * ((1 + m / 12) ** 6 - 1))
 
 
-@lru_cache(maxsize=None)
+@cache
 def treasury_curve(asof):
     """Last FRED observation on or before `asof` for each tenor. Returns (tenors_years, bey_yields, dates)."""
     ts, ys, ds = [], [], []
@@ -69,7 +69,7 @@ def forward_treasury_bey(start_years, term_years, asof):
     return eff_to_bey(f)
 
 
-@lru_cache(maxsize=None)
+@cache
 def sofr_smoothed():
     """A.CRE SOFR forward curve (monthly 1M SOFR, %), 6-month trailing moving average to calm the noisy far end."""
     d = json.loads(SOFR_FILE.read_text())

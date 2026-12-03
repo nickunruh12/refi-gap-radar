@@ -5,6 +5,7 @@
 - Gap loans with a test date by 2028-12-31: 979, total gap $9.8bn.
 - Binding test on gap loans: DSCR 3,816, LTV 208, Debt yield 19.
 - Median gap among gap loans: 15.0% of the balloon.
+- With median hurdles instead (toggle 'Typical lender'): 5,701 loans with a gap (68%), total gap $55.8bn.
 - Separate buckets: 831 already distressed, 16 insufficient data.
 
 ## By band

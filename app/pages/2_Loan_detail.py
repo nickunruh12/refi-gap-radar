@@ -1,8 +1,8 @@
 """Screen 2: one loan, step by step: math, binding test, flags, scenarios, structure toggles, overrides, PDF."""
 import pandas as pd
 import streamlit as st
-
 import ui
+
 from rgr import export, flags, refi
 
 ui.header("Loan detail")

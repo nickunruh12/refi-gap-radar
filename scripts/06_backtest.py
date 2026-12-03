@@ -16,7 +16,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rgr.flags import CONTEXT_NAMES, FLAG_NAMES  # noqa: E402
+from rgr.flags import CONTEXT_NAMES, FLAG_NAMES
 
 NAMES = {**FLAG_NAMES, **CONTEXT_NAMES}
 
@@ -30,8 +30,8 @@ HEADLINE = list(FLAG_NAMES)  # rollover is context only (Nick 2026-12-03)
 def latest_outcomes():
     L = pd.read_parquet(ROOT / "data/interim/latest_loans.parquet")
     o = pd.DataFrame({"cik": L.cik, "asset": L.assetNumber})
-    num = lambda c: pd.to_numeric(L[c], errors="coerce")  # noqa: E731
-    dt = lambda c: pd.to_datetime(L[c], errors="coerce")  # noqa: E731
+    num = lambda c: pd.to_numeric(L[c], errors="coerce")
+    dt = lambda c: pd.to_datetime(L[c], errors="coerce")
     o["bal_now"] = num("reportPeriodEndActualBalanceAmount")
     o["status_now"] = L.paymentStatusLoanCode.fillna("0")
     o["ss_now"] = dt("mostRecentSpecialServicerTransferDate")
@@ -62,7 +62,7 @@ def judge(r):
     if r.liq_code_now in BAD:
         events.append((r.liq_date_now if pd.notna(r.liq_date_now) else r.report_end_now, f"left pool by liquidation code {r.liq_code_now}"))
     if events:
-        d, why = min(events, key=lambda e: e[0] if pd.notna(e[0]) else pd.Timestamp.max)
+        d, _ = min(events, key=lambda e: e[0] if pd.notna(e[0]) else pd.Timestamp.max)
         return "bad", d, "; ".join(w for _, w in events)
     gone = pd.isna(r.bal_now) or r.bal_now == 0  # left the pool, or paid off this period (some filers leave balance blank)
     if not gone:
@@ -115,8 +115,8 @@ def metrics(b, flag):
     hit_rate = hits / n_f if n_f else np.nan
     base = (bad & ~f).sum() / n_u if n_u else np.nan
     recall = hits / bad.sum() if bad.sum() else np.nan
-    return dict(flag=NAMES.get(flag, flag), flagged=n_f, hits=hits, hit_rate=hit_rate, base_rate_unflagged=base,
-                lift=hit_rate / base if base else np.nan, recall=recall)
+    return {"flag": NAMES.get(flag, flag), "flagged": n_f, "hits": hits, "hit_rate": hit_rate, "base_rate_unflagged": base,
+                "lift": hit_rate / base if base else np.nan, "recall": recall}
 
 
 def main():

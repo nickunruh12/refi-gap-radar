@@ -5,8 +5,8 @@ Usage: python scripts/01_fetch_latest.py LABEL YEAR:QTR [YEAR:QTR ...]
        python scripts/01_fetch_latest.py 2023 2023:4 2023:3
 Writes data/raw/ex102_<LABEL>/<cik>_<date>.xml and data/raw/manifest_<LABEL>.json.
 """
+import http.client
 import json
-import os
 import re
 import ssl
 import sys
@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 SSL = ssl.create_default_context(cafile=certifi.where())  # python.org builds on macOS ship without CA certs
 UA = {"User-Agent": "RefiGapRadar academic-project admin@example.com"}
-CMBS_NAME = re.compile(r"mortgage|BANK5?\b|BENCHMARK|BMARK|BBCMS|CSAIL|COMM 20|WFCM|GSMS|MSBAM|JPMBB|CGCMT|\bCD 20|UBS 20|Wells Fargo Commercial|DBJPM|CFCRE|SG Commercial|Citigroup Commercial|FIVE 20|BMO 20|3650R", re.I)
-NOT_CMBS = re.compile(r"auto|vehicle|lease trust|receivables|card|equipment|student|leasing", re.I)
+CMBS_NAME = re.compile(r"mortgage|BANK5?\b|BENCHMARK|BMARK|BBCMS|CSAIL|COMM 20|WFCM|GSMS|MSBAM|JPMBB|CGCMT|\bCD 20|UBS 20|Wells Fargo Commercial|DBJPM|CFCRE|SG Commercial|Citigroup Commercial|FIVE 20|BMO 20|3650R", re.IGNORECASE)
+NOT_CMBS = re.compile(r"auto|vehicle|lease trust|receivables|card|equipment|student|leasing", re.IGNORECASE)
 
 
 def get(url):
@@ -29,7 +29,7 @@ def get(url):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60, context=SSL) as r:
                 return r.read()
-        except Exception:
+        except (OSError, http.client.HTTPException):  # network errors: wait and retry
             time.sleep(2 * (attempt + 1))
     return None
 
@@ -71,7 +71,7 @@ def latest_per_filer(rows):
         prev = by_acc.get(acc)
         is_trust = bool(re.search(r"20\d\d", name))
         if prev is None or (is_trust and not prev["is_trust"]):
-            by_acc[acc] = dict(cik=cik, name=name, date=date, acc=acc, is_trust=is_trust)
+            by_acc[acc] = {"cik": cik, "name": name, "date": date, "acc": acc, "is_trust": is_trust}
     return sorted(by_acc.values(), key=lambda d: d["cik"])
 
 
@@ -84,7 +84,7 @@ def main(label, quarters):
     manifest = []
     for i, f in enumerate(filers):
         out = out_dir / f"{f['cik']}_{f['date']}.xml"
-        rec = dict(cik=f["cik"], name=f["name"], date=f["date"], acc=f["acc"], file=str(out.relative_to(ROOT)))
+        rec = {"cik": f["cik"], "name": f["name"], "date": f["date"], "acc": f["acc"], "file": str(out.relative_to(ROOT))}
         if out.exists() and out.stat().st_size > 1000:
             manifest.append(rec)
             continue

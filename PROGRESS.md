@@ -4,10 +4,10 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 
 | Stage | Status | Gate result | Date |
 |---|---|---|---|
-| 1 Data | PASS with one explained deviation | 13/14 checks pass; Grand Canal $766.8M vs gate $752.4M (gate figure used one 31-day month x 12; see outputs/qa/stage1_data.md) | 2026-12-02 |
+| 1 Data | PASS | 14/14 checks pass; Grand Canal gate set to $766.8M (full year on 365/360), accepted by Nick 2026-12-03 | 2026-12-03 |
 | 2 Engine | PASS | 13 pytest pass (balloon vs loop $0.01, NOMINAL(EFFECT(5%,2),12)=4.9487%, IO 6% = 6.0833%, DSCR/DY/LTV binding cases, break-even within $1, forward hand example, gap sign); hand checks: 3 real loans (office IO, MF amortizing, retail partial IO) match to $0.00; calibration.md written, 1 range flag (LO DY 13.4%) | 2026-12-02 |
-| 3 Backtest | PASS (reported honestly; one flag fails on the tested subset) | outputs/qa/backtest.md | 2026-12-02 |
-| 4 App | PASS (AI not run live: no key) | outputs/qa/stage4_app.md: 38 pytest pass (also in a fresh clone); 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
+| 3 Backtest | PASS (re-run 2026-12-03 after Nick's decisions) | outputs/qa/backtest.md, outputs/qa/maturity_resolution.csv; every headline flag beats its unflagged rate; rollover moved to context | 2026-12-03 |
+| 4 App | PASS (AI tested live 2026-12-03: outputs/qa/ai_extraction.md) | outputs/qa/stage4_app.md: 38 pytest pass (also in a fresh clone); 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
 | 5 Deploy prep | DONE, stopped before publishing | requirements.txt pinned, README.md, .streamlit/config.toml, .gitignore (data/raw, data/interim, .venv, secrets); local git commits; deploy steps under Needs Nick | 2026-12-02 |
 | 6 Deliverable drafts | DONE (drafts) | deliverables/: website_copy.md, ai_edge_memo.md, buyer_proposal.md, pitch_outline.md, demo_script.md; numbers only from outputs/qa (base_case.md added for the headline figures) | 2026-12-02 |
 
@@ -59,27 +59,39 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 ## Stage 2 numbers
 - Calibration window 2025-12-01 to 2026-12-01: 903 loans. Hurdles (P10 DSCR / P10 DY / P90 LTV): ALL 1.25x / 8.1% / 70.6%; MF 1.22x / 7.7% / 73.0%; RT 1.30x / 9.4% / 69.5%; OF 1.42x / 11.1% / 66.0%; LO 1.49x / 13.4% / 67.6%; MU 1.25x / 7.9% / 71.9%; IN 1.30x / 9.4% / 67.6%; SS 1.28x / 8.5% / 69.6%; MH 1.30x / 8.3% / 68.0%. Spreads 211-318 bp; caps 5.7%-9.1%.
 - Base case (forward curve, like-for-like): 4,043 of 8,394 ranked loans have a gap > 0; $35.7bn total gap on $145.6bn of balloons. Bands: no gap 4,345; 0-10% 1,396; 10-25% 1,464; over 25% 1,183; 6 fully amortize.
-- Flags on ranked loans: refi gap 4,043; NOI at risk 2,559; stale value 1,915; rollover 1,773; hidden stress 455.
+- Flags on ranked loans (2026-12-03 cutoffs): refi gap 4,043; NOI at risk 2,559; stale value 2,094; hidden stress 455; rollover 1,773 (context only).
 
-## Stage 3 numbers (Dec 2023 flags, outcomes through Nov 2026; 6,581 observed loans, 6.2% bad)
-- Refi gap: 2,778 flagged, hit rate 9.0% vs 4.2% unflagged (2.1x), recall 61%, median lead 20.6 months.
-- Hidden stress: 297 flagged, 20.9% vs 5.5% (3.8x), recall 15%, lead 20.5 months.
-- Stale value: 9.5% vs 5.2% (1.8x), recall 37%. NOI at risk: 8.4% vs 5.2% (1.6x), recall 45%. Rollover: 7.1% vs 6.0% (1.2x), recall 27%.
-- Loans whose test date has passed: 314, of which 129 observed (185 left the files with no payoff code). Observed only: refi gap 76% bad vs 59% unflagged (1.3x); over-25% band 95% bad vs 59% for no-gap. Other bound (unobserved counted clean): refi gap 41% vs 20% (2.1x). Unobserved loans carried fewer flags (refi gap 27% vs 46%), consistent with payoffs.
+## Nick's decisions applied 2026-12-03
+1. Hurdles stay at P10 DSCR / DY and P90 LTV. Toggle "Typical lender (median hurdles)" added on Screen (sidebar) and Loan detail (rgr/refi.py `hurdle_basis`, app/ui.py `hurdle_basis()`). With medians: 5,701 ranked loans with a gap (68%), $55.8bn (outputs/qa/base_case.md).
+2. Lodging DY_min 13.4% kept. Calibration review ranges are per type; lodging DY 9-16% (my choice of band around the two cited figures), others 6-12%. Methods page cites CRED iQ (hotel CMBS DY about 14.3%, globest.com 2026-04-29) and Trepp (2026 lodging DY 12.69%, scotsmanguide.com). calibration.md: no out-of-range flags.
+3. Calibrated max LTV used; CBRE 64.3% (Q3 2026, press release) shown on Methods and in calibration.md as a cross-check, noted as an average vs our maximum.
+4. Flag cutoffs in rgr/flags.py `CUTOFFS`: hidden stress DSCR (NCF) < 1.0x and payment current; stale value implied LTV > 75% or value down > 25%; NOI at risk DSCR after largest tenant < 1.0x. Overridable under Loan detail > Overrides; listed on Methods. Stale value count 1,915 -> 2,094 ranked loans.
+5. Rollover removed from FLAG_NAMES (chips, filters, query box, maturity wall, backtest headline). Still computed (`f_rollover`), shown on Loan detail and Tenant rollover as "context, not predictive in backtest" with its backtest rates.
+6. Maturity resolution: scripts/07_maturity_resolution.py checked all 185 loans in their deal's ABS-EE filings (EDGAR submissions API, same User-Agent, 0.15 s sleep): 173 paid off, 1 loss (code 1 with $5.25M realized loss), 2 matured unpaid then left, 9 still unknown (2 of those resolved through another pari passu piece). Finding: most of the 185 were a bug, not missing data. The latest filing listed them with a payoff code but a blank balance, and 06_backtest.judge() treated a blank balance as "not in filing" before reading the code. Fixed at the source. Unobserved loans overall went from 315 to 45 (178 matured loans and 92 not yet matured now resolved).
+7. Median lead time dropped everywhere (backtest.md, app, drafts). Wording "flagged as of Dec 2023, outcomes tracked through Nov 2026".
+8. Grand Canal gate = $766.8M.
+9. AI tested live (outputs/qa/ai_extraction.md): two bugs found and fixed (extraction schema rejected as too large; query returned deal=" nu ll"). Extraction 22/22 fields correct on the Kenilworth OM, $0.13 per 30-page document; queries 5/5 correct after the fix, $0.0066 average.
+10. ruff 0.17.6 installed in .venv (dev only, not in requirements.txt); 67 findings fixed or marked with a reason (3 deliberate catch-alls); README notes float money math and cent-level hand checks. No typechecker is configured in this project (none was set up in earlier stages); ruff + pytest are the checks.
+11-12. Proposal retargeted to "CRE debt brokerage capital markets teams and lender origination teams", Northmarq removed, measured AI cost added. Memo and website copy lead with the re-run backtest.
+
+Decision I made (for Nick to confirm): a loan paid off more than 31 days after its test date counts as bad (matured unpaid until then), consistent with "matured and still outstanding". 18 loans affected; counted clean instead, the refi-gap lift on matured loans would be 2.11x instead of 1.78x.
+
+## Stage 3 numbers (re-run 2026-12-03; flagged as of Dec 2023, outcomes tracked through Nov 2026; 6,851 observed loans, 6.3% bad)
+- Hidden stress: 307 flagged, 20.2% vs 5.6% (3.6x), recall 14.4%.
+- Refi gap: 2,852 flagged, 9.0% vs 4.4% (2.1x), recall 59.5%.
+- Stale value: 10.4% vs 4.7% (2.2x), recall 45.6%. NOI at risk: 8.2% vs 5.3% (1.6x), recall 43.5%.
+- Rollover (context): 6.8% vs 6.1% (1.1x) all observed; 31.3% vs 35.4% (0.88x) on matured loans.
+- Matured by Nov 2026: 314 loans, 307 resolved (34.5% bad). Refi gap 48.6% vs 27.2% (1.78x), recall 48.1%; hidden stress 63.6% vs 33.4% (1.9x); stale value 1.68x; NOI at risk 1.56x. Over-25% band 64.7% bad vs 27.2% no gap. Bounds for the 7 unknown: refi gap lift 1.74x-1.78x.
 
 ## Needs Nick
-- Deliverable drafts: pick the named buyer and contact for buyer_proposal.md (it uses Northmarq's debt and equity group as the example); add the per-document AI cost after the first live extraction; read the drafts in your own voice (your voice files sit outside this folder, so I did not read them).
+- Confirm the late-payoff rule above (payoff > 31 days after the test date = bad).
+- Lodging DY review band 9-16% is my choice around the two cited figures; change it in scripts/qa_stage2.py TYPE_RANGES if you want a different band.
+- Read the deliverable drafts in your own voice (your voice files sit outside this folder, so I did not read them). The proposal's cost example (200 documents and 2,000 queries a month, about $40) is my illustration; adjust the volumes.
+- Year built conflict in the test OM (1900 on p6, 1885 on p27) has no field in the extraction schema; add one if you want it.
 - Publish (I did not push or deploy). From the project folder:
   1. Create the empty repo on GitHub: https://github.com/new, owner nickunruh12, name `refi-gap-radar`, Public, no README / .gitignore / license (the folder already has them). Or with the GitHub CLI: `gh repo create nickunruh12/refi-gap-radar --public --source . --remote origin`.
   2. If you used the website: `git remote add origin https://github.com/nickunruh12/refi-gap-radar.git`
   3. `git branch -M main && git push -u origin main` (about 25 MB of parquet files; each is under 50 MB).
   4. Go to https://share.streamlit.io, "Create app", pick the repo, branch `main`, main file `app/Home.py`. Under Advanced settings choose the newest Python offered (3.12 or later; the pins need 3.11+) and paste the secret: `ANTHROPIC_API_KEY = "your-key"`. Deploy.
   5. Open the app link, check Home and the Screen load, then try one query in the query box.
-- Test AI features (schemas checked against the API's documented limits, but never sent live): set the key, then try the Screen query box and Private loan extraction. Locally: `export RGR_ANTHROPIC_KEY=...` (not ANTHROPIC_API_KEY), then `.venv/bin/streamlit run app/Home.py`. The stage gate also asks for one extraction run on a public OM from ../OMs.zip logged to outputs/qa/ai_extraction.md and 5 sample queries: not done (no key).
-- Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
-- CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.
-- Hurdle percentiles vs medians: pending decision implemented as 10th/90th percentiles.
-- Rollover flag did not beat the unflagged base rate on observed loans already past their test date (60% vs 69%, only 35 flagged); it does beat it in the other bound (31% vs 26%). Reported as is, not tuned.
-- Backtest limit: only 314 Dec 2023 loans reached their test date by Nov 2026 (public data starts with late-2016 deals); 185 of those left the files with no payoff code. Both bounds reported. Fetching each loan's last-appearance filing would settle their outcome (not done; optional).
-- Lodging calibrated DY_min 13.4% is above the 6-12% review band (left as calibrated; Trepp lodging DY 12.69%, CRED iQ hotel 22.4%).
-- Flag thresholds the spec left open (my defaults): stale value = implied value 20%+ below securitization appraisal; NOI at risk = DSCR after the largest tenant leaves < 1.0x; hidden stress uses NCF / current whole-loan debt service.
+- CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. Per your decision the app shows 64.3%; rgr/defaults_sources.md still records both.

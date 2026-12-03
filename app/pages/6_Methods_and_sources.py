@@ -1,8 +1,8 @@
 """Screen 6: every default with its source and as-of date."""
 import pandas as pd
 import streamlit as st
-
 import ui
+
 from rgr.flags import CUTOFF_LABELS, CUTOFFS
 
 ui.header("Methods and sources")
