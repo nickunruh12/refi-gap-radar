@@ -9,7 +9,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 | 3 Backtest | PASS (reported honestly; one flag fails on the tested subset) | outputs/qa/backtest.md | 2026-12-02 |
 | 4 App | PASS (AI not run live: no key) | outputs/qa/stage4_app.md: 34 pytest pass; 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
 | 5 Deploy prep | DONE, stopped before publishing | requirements.txt pinned, README.md, .streamlit/config.toml, .gitignore (data/raw, data/interim, .venv, secrets); local git commits; deploy steps under Needs Nick | 2026-12-02 |
-| 6 Deliverable drafts | not started | | |
+| 6 Deliverable drafts | DONE (drafts) | deliverables/: website_copy.md, ai_edge_memo.md, buyer_proposal.md, pitch_outline.md, demo_script.md; numbers only from outputs/qa (base_case.md added for the headline figures) | 2026-12-02 |
 
 ## How to rebuild the data (from the project folder)
 ```
@@ -68,6 +68,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - Loans whose test date has passed: 314, of which 129 observed (185 left the files with no payoff code). Observed only: refi gap 76% bad vs 59% unflagged (1.3x); over-25% band 95% bad vs 59% for no-gap. Other bound (unobserved counted clean): refi gap 41% vs 20% (2.1x). Unobserved loans carried fewer flags (refi gap 27% vs 46%), consistent with payoffs.
 
 ## Needs Nick
+- Deliverable drafts: pick the named buyer and contact for buyer_proposal.md (it uses Northmarq's debt and equity group as the example); add the per-document AI cost after the first live extraction; read the drafts in your own voice (your voice files sit outside this folder, so I did not read them).
 - Publish (I did not push or deploy). From the project folder:
   1. Create the empty repo on GitHub: https://github.com/new, owner nickunruh12, name `refi-gap-radar`, Public, no README / .gitignore / license (the folder already has them). Or with the GitHub CLI: `gh repo create nickunruh12/refi-gap-radar --public --source . --remote origin`.
   2. If you used the website: `git remote add origin https://github.com/nickunruh12/refi-gap-radar.git`

@@ -1,0 +1,31 @@
+"""Base-case summary of the latest universe for the deliverables: outputs/qa/base_case.md (numbers computed, not typed)."""
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+r = pd.read_parquet(ROOT / "data/processed/results_latest.parquet")
+k = r[r.bucket == "ranked"]
+g = k[k.gap > 0]
+by_band = k.groupby("band").agg(loans=("loan_id", "size"), balloon_bn=("balloon", lambda s: round(s.sum() / 1e9, 1))).reindex(
+    ["no gap", "0-10%", "10-25%", "over 25%", "fully amortizes"])
+by_type = k.groupby("ptype").agg(loans=("loan_id", "size"), with_gap=("gap", lambda s: int((s > 0).sum())),
+                                 gap_bn=("gap", lambda s: round(s.clip(lower=0).sum() / 1e9, 1))).sort_values("gap_bn", ascending=False)
+by_bind = g.binding.value_counts()
+soon = g[g.test_date <= pd.Timestamp("2028-12-31")]
+share = lambda d: d.gap.clip(lower=0).sum() / d.balloon.sum()  # noqa: E731
+by_coupon = k.groupby(pd.cut(k.rate * 100, [0, 3, 4, 5, 6, 7, 100], labels=["<3%", "3-4%", "4-5%", "5-6%", "6-7%", "7%+"], right=False),
+                      observed=True).apply(share).map("{:.1%}".format).rename("gap / balloon")
+by_vintage = k.groupby(k.orig_date.dt.year.astype("Int64")).apply(share).map("{:.1%}".format).rename("gap / balloon")
+md = ["# Base case summary (forward curve, like-for-like refinance, calibrated hurdles), data as of 2026-12-01", "",
+      f"- Ranked loans: {len(k):,}; whole-loan balance ${k.whole_bal.sum() / 1e9:,.1f}bn.",
+      f"- Loans with a refi gap: {len(g):,} ({len(g) / len(k):.0%}); total gap ${g.gap.sum() / 1e9:,.1f}bn on ${g.balloon.sum() / 1e9:,.1f}bn of balloons.",
+      f"- Gap loans with a test date by 2028-12-31: {len(soon):,}, total gap ${soon.gap.sum() / 1e9:,.1f}bn.",
+      f"- Binding test on gap loans: " + ", ".join(f"{b} {n:,}" for b, n in by_bind.items()) + ".",
+      f"- Median gap among gap loans: {g.gap_pct.median():.1%} of the balloon.",
+      f"- Separate buckets: {int((r.bucket == 'distressed').sum()):,} already distressed, {int((r.bucket == 'insufficient data').sum()):,} insufficient data.", "",
+      "## By band", "", by_band.to_markdown(), "", "## By property type", "", by_type.to_markdown(), "",
+      "## Total gap / total balloon by current coupon", "", by_coupon.to_markdown(), "",
+      "## Total gap / total balloon by origination year", "", by_vintage.to_markdown(), ""]
+(ROOT / "outputs/qa/base_case.md").write_text("\n".join(md))
+print("\n".join(md[:9]))
