@@ -1,0 +1,79 @@
+"""Screen 1: filter and rank loans by refi gap."""
+import pandas as pd
+import streamlit as st
+
+import ui
+from rgr import ai
+from rgr.export import to_csv
+from rgr.filters import BANDS, PTYPES, apply_filters, describe
+
+ui.header("Screen", "Ranked by refi gap as a share of the balloon (forward base case, like-for-like refinance).")
+r = ui.results()
+ranked_all = r[r.bucket == "ranked"]
+
+# ----- plain-English query box (AI) -----
+with st.form("query"):
+    q = st.text_input("Ask in plain English", placeholder="e.g. office loans in New York maturing in 2027-2028 with a gap over 10%")
+    asked = st.form_submit_button("Apply")
+if asked and q.strip():
+    f, msg = ai.query_to_filters(q, ui.ASOF)
+    if f is None:
+        st.warning(msg)
+    else:
+        st.session_state.ai_filters = f
+ai_f = st.session_state.get("ai_filters", {})
+if ai_f:
+    st.info("Filters from your question: " + "; ".join(describe(ai_f)))
+    if st.button("Clear question filters"):
+        st.session_state.ai_filters = {}
+        st.rerun()
+
+# ----- sidebar filters -----
+sb = st.sidebar
+sb.header("Filters")
+tmin, tmax = ranked_all.test_date.min().to_period("M"), ranked_all.test_date.max().to_period("M")
+months = pd.period_range(tmin, tmax, freq="M").astype(str).tolist()
+t_from, t_to = sb.select_slider("Test date (maturity or ARD)", months, value=(months[0], months[-1]))
+types = sb.multiselect("Property type", sorted(ranked_all.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
+states = sb.multiselect("State", sorted(ranked_all.state.dropna().unique()))
+cbsa = sb.text_input("Metro (CBSA) contains")
+yrs = ranked_all.orig_date.dt.year
+v_from, v_to = sb.slider("Vintage (origination year)", int(yrs.min()), int(yrs.max()), (int(yrs.min()), int(yrs.max())))
+c_lo, c_hi = sb.slider("Coupon (%)", 0.0, 12.0, (0.0, 12.0), 0.25)
+s_lo, s_hi = sb.slider("Whole-loan balance ($M)", 0, 3000, (0, 3000), 5)
+deal = sb.text_input("Issuer / deal contains")
+fl = sb.multiselect("Must carry flags", list(ui.FLAG_NAMES.values()))
+bands = sb.multiselect("Gap band", BANDS[:5])
+widget_f = {"test_from": t_from, "test_to": t_to, "ptypes": types, "states": states, "cbsa": cbsa,
+            "vintage_from": v_from, "vintage_to": v_to, "coupon_min": c_lo if c_lo > 0 else None,
+            "coupon_max": c_hi if c_hi < 12 else None, "size_min_m": s_lo or None, "size_max_m": s_hi if s_hi < 3000 else None,
+            "deal": deal, "flags": fl, "bands": bands}
+f = {**widget_f, **ai_f}
+
+tab_r, tab_d, tab_i = st.tabs(["Ranked", "Already distressed", "Insufficient data"])
+with tab_r:
+    view = apply_filters(ranked_all, f).sort_values("gap_pct", ascending=False)
+    gap = view[view.gap > 0]
+    a, b, c = st.columns(3)
+    a.metric("Loans", f"{len(view):,}")
+    b.metric("With a gap", f"{len(gap):,}")
+    c.metric("Total gap", f"${gap.gap.sum() / 1e9:,.2f}bn")
+    chips = " | ".join(f"{n}: {int(view[k].sum()):,}" for k, n in ui.FLAG_NAMES.items())
+    st.caption("Flag counts in view: " + chips + ". Flags are separate signals, not a combined score.")
+    st.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
+    st.download_button("Download CSV", to_csv(view.drop(columns=["group"], errors="ignore")), "refi_gap_screen.csv", "text/csv")
+    pick = st.selectbox("Open loan detail", view.loan_id.head(500), format_func=lambda i: f"{view.set_index('loan_id').name.get(i)} ({i})",
+                        index=None, placeholder="Choose a loan from the current view (top 500)")
+    if pick and st.button("Open"):
+        st.session_state.loan_id = pick
+        st.switch_page("pages/2_Loan_detail.py")
+with tab_d:
+    d = apply_filters(r[r.bucket == "distressed"], f)
+    st.caption("Already in trouble (payment status 1-6, open special servicing, modified, or matured / past ARD unpaid). Shown separately, not ranked.")
+    t = ui.table(d); t.insert(4, "Why distressed", d.bucket_reason.values)
+    st.dataframe(t, hide_index=True, width="stretch")
+with tab_i:
+    i = r[r.bucket == "insufficient data"]
+    st.caption("No NOI reported at securitization or recently: the refi test cannot run.")
+    st.dataframe(i[["name", "city", "state", "ptype", "whole_bal", "deals", "bucket_reason"]], hide_index=True, width="stretch")
+ui.footer()

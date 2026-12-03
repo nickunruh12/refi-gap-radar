@@ -1,0 +1,109 @@
+"""Screen 2: one loan, step by step: math, binding test, flags, scenarios, structure toggles, overrides, PDF."""
+import pandas as pd
+import streamlit as st
+
+import ui
+from rgr import export, flags, refi
+
+ui.header("Loan detail")
+r = ui.results()
+cal = ui.calibration()
+pool = r[r.bucket.isin(["ranked", "distressed"])].sort_values("gap_pct", ascending=False)
+ids = pool.loan_id.tolist()
+names = pool.set_index("loan_id").name
+default = st.session_state.get("loan_id", ids[0])
+loan_id = st.selectbox("Loan", ids, index=ids.index(default) if default in ids else 0,
+                       format_func=lambda i: f"{names.get(i)} ({i})")
+row = pool[pool.loan_id == loan_id].reset_index(drop=True)
+x = row.iloc[0]
+if x.bucket == "distressed":
+    st.warning(f"Already distressed: {x.bucket_reason}. Shown for reference; not ranked.")
+st.markdown(f"**{x['name']}**, {x.city or ''}, {x.state or ''} {x.zip or ''} | type {x.ptype} | {x.deals} | "
+            f"pieces: {x.pieces}")
+
+# ----- structure and overrides -----
+st.subheader("Refinance assumptions")
+structs = [s for s in refi.STRUCTURES if x.ptype in ("MF", "MH") or "Agency" not in s]
+c1, c2 = st.columns(2)
+structure = c1.selectbox("New-loan structure", structs, help="Like-for-like = same rate type, nearest standard term, same amortization")
+amort = c2.selectbox("Amortization", refi.AMORT_CHOICES)
+base = refi.run(row, cal, ui.ASOF, structure, amort).iloc[0]
+default_res = refi.run(row, cal, ui.ASOF).iloc[0]
+
+with st.expander("Overrides (blank = default shown)"):
+    o1, o2, o3, o4 = st.columns(4)
+    dscr = o1.number_input("Min DSCR (x)", value=float(base.dscr_min), step=0.05, format="%.2f")
+    dy = o2.number_input("Min debt yield (%)", value=float(base.dy_min * 100) if pd.notna(base.dy_min) else 0.0, step=0.25,
+                         help="0 = no debt-yield test")
+    ltv = o3.number_input("Max LTV (%)", value=float(base.ltv_max * 100), step=1.0)
+    cap = o4.number_input("Cap rate (%)", value=float(base.cap * 100), step=0.25)
+    o5, o6, o7, o8 = st.columns(4)
+    spread = o5.number_input("Spread (%)", value=float(base.spread * 100), step=0.05, format="%.2f")
+    cost = o6.number_input("Closing costs (% of new loan)", value=1.5, step=0.25)
+    shift = o7.number_input("Rate shift (bp)", value=0, step=25)
+    gkey = f"growth_{loan_id}"
+    st.session_state.setdefault(gkey, 0.0)
+    if o8.button("Fill historical NOI growth", help="Median same-store NOI growth for this type and metro, measured in the filings (history, not a forecast)"):
+        st.session_state[gkey] = round(float(x.hist_growth) * 100, 2) if pd.notna(x.hist_growth) else 0.0
+    growth = o8.number_input("NOI growth to test date (%/yr)", step=0.5, key=gkey)
+    if pd.notna(x.hist_growth):
+        st.caption(f"Historical same-store NOI growth: {x.hist_growth * 100:.2f}%/yr ({x.hist_growth_level}, {x.hist_growth_n:.0f} loans). Labeled history, not forecast.")
+    ov = {"dscr_min": dscr, "dy_min": dy / 100 if dy > 0 else float("nan"), "ltv_max": ltv / 100, "cap": cap / 100,
+          "spread": spread / 100, "cost_pct": cost / 100, "rate_shift": shift / 10_000, "noi_growth": growth / 100}
+    defaults = {"dscr_min": base.dscr_min, "dy_min": base.dy_min, "ltv_max": base.ltv_max, "cap": base.cap,
+                "spread": base.spread, "cost_pct": 0.015, "rate_shift": 0.0, "noi_growth": 0.0}
+
+    def same(a, b):
+        return (pd.isna(a) and pd.isna(b)) or (pd.notna(a) and pd.notna(b) and abs(a - b) < 1e-6)
+    changed = {k: v for k, v in ov.items() if not same(v, defaults[k])}
+
+res = refi.run(row, cal, ui.ASOF, structure, amort, overrides=changed)
+fl = flags.compute(row, res).iloc[0]
+cur = res.iloc[0]
+full = {**x.to_dict(), **cur.to_dict(), "flags": fl["flags"]}
+if changed:
+    st.info("Overrides applied: " + ", ".join(changed))
+
+a, b, c, d, e = st.columns(5)
+a.metric("Balloon at test date", ui.m(x.balloon))
+b.metric("Max new loan", ui.m(cur.max_loan))
+c.metric("Refi gap", ui.m(cur.gap), ui.p(cur.gap_pct) + " of balloon", delta_color="off")
+d.metric("Binding test", cur.binding)
+e.metric("Break-even all-in rate", ui.p(cur.be_rate, 2))
+st.caption(cur.be_note + (". Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else "."))
+
+if structure != "like-for-like" or amort != refi.AMORT_CHOICES[0] or changed:
+    st.markdown("**Compared with the default (like-for-like, calibrated hurdles)**")
+    comp = pd.DataFrame({"": ["All-in rate", "Max new loan", "Refi gap", "Gap %", "Binding test"],
+                         "Default": [ui.p(default_res.all_in, 2), ui.m(default_res.max_loan), ui.m(default_res.gap), ui.p(default_res.gap_pct), default_res.binding],
+                         "Your choice": [ui.p(cur.all_in, 2), ui.m(cur.max_loan), ui.m(cur.gap), ui.p(cur.gap_pct), cur.binding]})
+    st.dataframe(comp, hide_index=True)
+
+st.subheader("Step by step")
+st.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
+st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.rate, 3)}, "
+           f"{'interest-only to the test date' if x.io_full else f'IO {x.io_term:.0f} months, amortization {x.amort_term:.0f} months'}; "
+           f"{x.months_to_test:.0f} months from the {x.report_end:%Y-%m-%d} report to the {x.test_basis} on {x.test_date:%Y-%m-%d}. "
+           f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
+
+st.subheader("Rate scenarios")
+st.dataframe(pd.DataFrame({
+    "Scenario": ["Forward base", "+100 bp", "-100 bp", "Today's rates (reference)"],
+    "All-in rate": [ui.p(cur.all_in, 2), ui.p(cur.all_in + 0.01, 2), ui.p(cur.all_in - 0.01, 2), ui.p(cur.today_rate, 2)],
+    "Gap % of balloon": [ui.p(cur.gap_pct), ui.p(cur.gap_up100), ui.p(cur.gap_down100), ui.p(cur.gap_today)],
+}), hide_index=True)
+
+st.subheader("Flags")
+any_flag = False
+for k, n in ui.FLAG_NAMES.items():
+    if fl[k]:
+        any_flag = True
+        st.markdown(f"- **{n}**: {fl[k.replace('f_', 'why_')]}")
+if not any_flag:
+    st.markdown("No flags.")
+if x.ptype not in ("OF", "RT", "IN", "WH", "MU", "HC"):
+    st.caption("Rollover and NOI-at-risk apply only to office, retail, industrial, warehouse, mixed use and healthcare.")
+st.caption(f"Flag source: filing accession {x.accession} (CIK {x.cik}), filed {x.filing_date}.")
+
+st.download_button("Download one-page PDF", export.loan_pdf(full, ui.ASOF), f"refi_gap_{loan_id}.pdf", "application/pdf")
+ui.footer()

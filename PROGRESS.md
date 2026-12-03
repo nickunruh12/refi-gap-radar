@@ -7,7 +7,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 | 1 Data | PASS with one explained deviation | 13/14 checks pass; Grand Canal $766.8M vs gate $752.4M (gate figure used one 31-day month x 12; see outputs/qa/stage1_data.md) | 2026-12-02 |
 | 2 Engine | PASS | 13 pytest pass (balloon vs loop $0.01, NOMINAL(EFFECT(5%,2),12)=4.9487%, IO 6% = 6.0833%, DSCR/DY/LTV binding cases, break-even within $1, forward hand example, gap sign); hand checks: 3 real loans (office IO, MF amortizing, retail partial IO) match to $0.00; calibration.md written, 1 range flag (LO DY 13.4%) | 2026-12-02 |
 | 3 Backtest | PASS (reported honestly; one flag fails on the tested subset) | outputs/qa/backtest.md | 2026-12-02 |
-| 4 App | not started | | |
+| 4 App | PASS (AI not run live: no key) | outputs/qa/stage4_app.md: 34 pytest pass; 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
 | 5 Deploy prep | not started | | |
 | 6 Deliverable drafts | not started | | |
 
@@ -51,6 +51,9 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - 2026-12-02 | Sizing constant: full-IO structures size on the IO constant; amortizing and partial-IO structures size on the amortizing payment (Fannie guide convention, cited). Like-for-like term = nearest of 5/7/10 years (fixed) or 3/5 (floating).
 - 2026-12-02 | Loans that fully amortize before the test date get band "fully amortizes" (gap % undefined).
 - 2026-12-02 | Backtest code meanings from the SEC EDGAR ABS XML Technical Specification v1.4 schema (eis_ABS_CMBSAssetData.xsd): payoff codes 2/5/8/9 clean, 3/6/7 bad; status 2/3/5 = 60+ / non-performing; modification code 1 = maturity extension. Pari passu loans: worst outcome across pieces.
+- 2026-12-02 | AI calls use server-side refusal fallback (`fallbacks="default"`, beta server-side-fallback-2026-07-01) and `tool_choice` auto with a strict tool: Sonnet 5.5 rejects forced tool choice. Spreadsheets are converted to text locally; only PDFs go as document blocks. | per the Claude API skill reference.
+- 2026-12-02 | Maturity wall "stacked by flag": each loan is counted once under its first flag (refi gap, hidden stress, stale value, NOI at risk, rollover), so bars add up to the real balloon total. | flags overlap; stacking every flag would double count.
+- 2026-12-02 | Private-path NOI at risk uses the rent roll's annual rent share when rent and revenue are given; the public path uses SF share (labeled). | spec asks for actual rent share on the private path.
 - 2026-12-02 | Zip -> CBSA: 2020 ZCTA-county file (largest land overlap) + 2023 CBSA delineation, 2020 delineation fallback for Connecticut.
 
 ## Stage 2 numbers
@@ -65,6 +68,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - Loans whose test date has passed: 314, of which 129 observed (185 left the files with no payoff code). Observed only: refi gap 76% bad vs 59% unflagged (1.3x); over-25% band 95% bad vs 59% for no-gap. Other bound (unobserved counted clean): refi gap 41% vs 20% (2.1x). Unobserved loans carried fewer flags (refi gap 27% vs 46%), consistent with payoffs.
 
 ## Needs Nick
+- Test AI features: set the key, then try the Screen query box and Private loan extraction. Locally: `export RGR_ANTHROPIC_KEY=...` (not ANTHROPIC_API_KEY), then `.venv/bin/streamlit run app/Home.py`. The stage gate also asks for one extraction run on a public OM from ../OMs.zip logged to outputs/qa/ai_extraction.md and 5 sample queries: not done (no key).
 - Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
 - CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.
 - Hurdle percentiles vs medians: pending decision implemented as 10th/90th percentiles.

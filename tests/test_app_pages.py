@@ -1,0 +1,77 @@
+"""Stage 4 gate: every page opens without exceptions, shows the as-of date and disclaimer, and renders in < 3 s cached."""
+import time
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+PAGES = ["pages/1_Screen.py", "pages/2_Loan_detail.py", "pages/3_Market_view.py", "pages/4_Private_loan.py",
+         "pages/5_Backtest.py", "pages/6_Methods_and_sources.py", "pages/7_Tenant_rollover.py"]
+
+
+def _app():
+    return AppTest.from_file("../app/Home.py", default_timeout=60)
+
+
+def _text(at):
+    return " ".join(str(c.value) for c in at.caption) + " ".join(str(c.value) for c in at.markdown)
+
+
+def test_home():
+    at = _app().run()
+    assert not at.exception
+    assert "2026-12-01" in _text(at) and "not a quote or investment advice" in _text(at)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_page_opens_fast(page):
+    at = _app().run()
+    at.switch_page(page).run()
+    assert not at.exception, at.exception
+    txt = _text(at)
+    assert "Data as of 2026-12-01" in txt and "not a quote or investment advice" in txt
+    t0 = time.perf_counter()
+    at.run()  # cached data: this is the timing that matters
+    elapsed = time.perf_counter() - t0
+    assert not at.exception
+    assert elapsed < 3.0, f"{page} took {elapsed:.2f}s"
+
+
+def _metric(at, label):
+    return next(mt.value for mt in at.metric if mt.label == label)
+
+
+def test_loan_detail_override_changes_result():
+    at = _app().run()
+    at.switch_page("pages/2_Loan_detail.py").run()
+    before = _metric(at, "Max new loan")
+    dscr = next(n for n in at.number_input if n.label == "Min DSCR (x)")
+    dscr.set_value(1.0).run()
+    assert not at.exception
+    assert _metric(at, "Max new loan") != before
+    assert any("Overrides applied" in str(i.value) for i in at.info)
+
+
+def test_private_loan_manual_entry_runs():
+    at = _app().run()
+    at.switch_page("pages/4_Private_loan.py").run()
+    at.selectbox[0].set_value("OF")
+    ti = {t.label: t for t in at.text_input}
+    ti["Zip code"].set_value("10001")
+    di = {d.label: d for d in at.date_input}
+    di["Origination date"].set_value("2019-06-01")
+    di["Maturity date"].set_value("2029-06-01")
+    ni = {n.label: n for n in at.number_input}
+    ni["Current balance ($)"].set_value(50_000_000.0)
+    ni["Coupon (%)"].set_value(4.5)
+    ni["Interest-only months (original)"].set_value(120.0)
+    ni["Annual NOI ($)"].set_value(4_000_000.0)
+    ni["NRA (SF)"].set_value(200_000.0)
+    at.run()
+    for cb in at.checkbox:
+        cb.check()
+    at.run()
+    run_btn = next(b for b in at.button if b.label == "Run refi test")
+    run_btn.click().run()
+    assert not at.exception, at.exception
+    assert _metric(at, "Payoff at test date") == "$50.0M"
+    assert any("Peers:" in str(md.value) for md in at.markdown)
