@@ -44,8 +44,9 @@ s_lo, s_hi = sb.slider("Whole-loan balance ($M)", 0, 3000, (0, 3000), 5)
 deal = sb.text_input("Issuer / deal contains")
 fl = sb.multiselect("Must carry flags", list(ui.FLAG_NAMES.values()))
 bands = sb.multiselect("Gap band", BANDS[:5])
-widget_f = {"test_from": t_from, "test_to": t_to, "ptypes": types, "states": states, "cbsa": cbsa,
-            "vintage_from": v_from, "vintage_to": v_to, "coupon_min": c_lo if c_lo > 0 else None,
+widget_f = {"test_from": t_from if t_from != months[0] else None, "test_to": t_to if t_to != months[-1] else None,
+            "ptypes": types, "states": states, "cbsa": cbsa,
+            "vintage_from": v_from if v_from != int(yrs.min()) else None, "vintage_to": v_to if v_to != int(yrs.max()) else None, "coupon_min": c_lo if c_lo > 0 else None,
             "coupon_max": c_hi if c_hi < 12 else None, "size_min_m": s_lo or None, "size_max_m": s_hi if s_hi < 3000 else None,
             "deal": deal, "flags": fl, "bands": bands}
 f = {**widget_f, **ai_f}

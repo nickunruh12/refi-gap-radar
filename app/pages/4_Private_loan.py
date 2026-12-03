@@ -94,7 +94,8 @@ amort = field("Amortization", lambda: st.number_input("Amortization months (0 = 
 st.subheader("NOI")
 cands = ex.get("noi_candidates", []) if ex else []
 rank = {k: i for i, k in enumerate(ai.NOI_KINDS)}
-cands = sorted([c for c in cands if c.get("amount")], key=lambda c: rank.get(c["kind"], 9))
+cands = [dict(c, amount=num(c.get("amount")), months_covered=num(c.get("months_covered"))) for c in cands]
+cands = sorted([c for c in cands if c["amount"]], key=lambda c: rank.get(c["kind"], 9))
 noi_default, noi_note, needs_accept = None, "manual entry", False
 if cands:
     st.dataframe(pd.DataFrame(cands), hide_index=True, width="stretch")
@@ -122,6 +123,8 @@ res_default, res_label = private.default_reserve(ptype, nra, units, revenue) if 
 reserves = o6.number_input("Reserves ($/yr), NOI to NCF", value=None if pd.isna(res_default) else float(round(res_default)))
 st.caption(f"Default reserve: {res_label}")
 tenants = pd.DataFrame(ex.get("tenants", []) if ex else [], columns=["name", "sf", "lease_expiration", "annual_rent"])
+tenants["sf"] = tenants.sf.map(num).astype(float)
+tenants["annual_rent"] = tenants.annual_rent.map(num).astype(float)
 tenants = st.data_editor(tenants[["name", "sf", "lease_expiration", "annual_rent"]], num_rows="dynamic", width="stretch")
 
 missing = [k for k, ok in confirmed.items() if not ok]

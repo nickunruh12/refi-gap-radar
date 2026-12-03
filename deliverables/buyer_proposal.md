@@ -10,7 +10,7 @@ When a borrower sends documents, the private-loan screen reads them, shows every
 
 ## Why it's worth a call list
 
-In our December 2023 backtest, loans the tool flagged went bad at 9.0%, more than twice the 4.2% rate for loans without the flag, a median 20.6 months before the first sign of trouble. That is the window in which a broker can still offer a refinance, a recapitalization or a paydown plan instead of a workout.
+In our December 2023 backtest, loans the tool flagged went bad at 9.0%, more than twice the 4.2% rate for loans without the flag. The first sign of trouble on those loans came a median 20.6 months after the snapshot. That is the window in which a broker can still offer a refinance, a recapitalization or a paydown plan instead of a workout.
 
 ## Adoption path
 

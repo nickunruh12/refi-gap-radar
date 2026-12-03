@@ -44,11 +44,14 @@ def build_loan(f, asof, zip_map=None):
     ard = pd.Timestamp(f["ard"]) if f.get("ard") else pd.NaT
     orig_term = f.get("orig_term") or normalize.months_between(pd.Series([orig_date]), pd.Series([ard if pd.notna(ard) else mat]))[0]
     amort = f.get("amort_term") or 0
+    io_term = float(f.get("io_term") or 0)
+    if not amort:  # amortization 0 = full interest-only, whatever IO months were entered
+        io_term = float(orig_term)
     d = pd.DataFrame([{
         "loan_id": "private", "name": f.get("name") or "Private loan", "ptype": f["ptype"], "zip": str(f["zip"]).zfill(5)[:5],
         "state": (f.get("state") or "").upper() or None, "orig_date": orig_date, "first_pay": pd.Timestamp(f["first_pay"]) if f.get("first_pay") else pd.NaT,
         "report_end": pd.Timestamp(f.get("bal_date") or asof),
-        "mat": mat, "mat_mod": pd.NaT, "ard": ard, "orig_term": float(orig_term), "io_term": float(f.get("io_term") or 0),
+        "mat": mat, "mat_mod": pd.NaT, "ard": ard, "orig_term": float(orig_term), "io_term": io_term,
         "amort_term": float(amort) if amort else np.nan, "rate": float(f["rate"]), "orig_rate": float(f["rate"]),
         "rate_type": f["rate_type"], "act360": f.get("act360", True), "pi_monthly": np.nan,
     }])
@@ -58,7 +61,7 @@ def build_loan(f, asof, zip_map=None):
         d["bal"] = float(f["cur_bal"]); d["bal_source"] = "entered (current balance)"
     else:
         paid = d.payments_made.iloc[0]
-        b = engine.balloon_at_test(float(f["orig_bal"]), d.rate.to_numpy(), float(f.get("io_term") or 0) if not d.io_full.iloc[0] else 10_000,
+        b = engine.balloon_at_test(float(f["orig_bal"]), d.rate.to_numpy(), io_term if not d.io_full.iloc[0] else 10_000,
                                    float(amort or 360), paid)
         d["bal"] = float(np.asarray(b).ravel()[0]); d["bal_source"] = f"computed from original balance after {paid} payments"
     d = normalize.payment_terms(d)  # again, now with the balance, for debt service

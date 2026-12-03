@@ -16,7 +16,7 @@
 - Pari passu reconciliation (Aventura Mall, 19 pieces in 13 deals, becomes one loan).
 - Hurdles calibrated on the 903 loans originated in the last 12 months.
 - DSCR binds on 3,816 of the 4,043 gap loans, so coverage at the new rate is the main constraint.
-- Backtest from December 2023. Flagged loans went bad at 9.0% vs 4.2%, caught 61% of bad loans, 20.6 months early.
+- Backtest from December 2023. Flagged loans went bad at 9.0% vs 4.2%, caught 61% of bad loans; trouble showed up a median 20.6 months after the snapshot.
 
 ## 4. Ask (4:30 to 5:00)
 - A 4-week pilot with one debt brokerage producer team, measured on conversations and term sheets from flagged loans.

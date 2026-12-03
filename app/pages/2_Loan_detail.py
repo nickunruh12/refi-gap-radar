@@ -86,11 +86,14 @@ st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.r
            f"{x.months_to_test:.0f} months from the {x.report_end:%Y-%m-%d} report to the {x.test_basis} on {x.test_date:%Y-%m-%d}. "
            f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
 
-st.subheader("Rate scenarios")
+st.subheader("Scenarios")
+cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": 0.005}).iloc[0]
+cap_dn = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": -0.005}).iloc[0]
 st.dataframe(pd.DataFrame({
-    "Scenario": ["Forward base", "+100 bp", "-100 bp", "Today's rates (reference)"],
-    "All-in rate": [ui.p(cur.all_in, 2), ui.p(cur.all_in + 0.01, 2), ui.p(cur.all_in - 0.01, 2), ui.p(cur.today_rate, 2)],
-    "Gap % of balloon": [ui.p(cur.gap_pct), ui.p(cur.gap_up100), ui.p(cur.gap_down100), ui.p(cur.gap_today)],
+    "Scenario": ["Forward base", "Rate +100 bp", "Rate -100 bp", "Today's rates (reference)", "Cap rate +50 bp", "Cap rate -50 bp"],
+    "All-in rate": [ui.p(cur.all_in, 2), ui.p(cur.all_in + 0.01, 2), ui.p(cur.all_in - 0.01, 2), ui.p(cur.today_rate, 2), ui.p(cur.all_in, 2), ui.p(cur.all_in, 2)],
+    "Cap rate": [ui.p(cur.cap, 2)] * 4 + [ui.p(cap_up.cap, 2), ui.p(cap_dn.cap, 2)],
+    "Gap % of balloon": [ui.p(cur.gap_pct), ui.p(cur.gap_up100), ui.p(cur.gap_down100), ui.p(cur.gap_today), ui.p(cap_up.gap_pct), ui.p(cap_dn.gap_pct)],
 }), hide_index=True)
 
 st.subheader("Flags")

@@ -36,6 +36,14 @@ def test_page_opens_fast(page):
     assert elapsed < 3.0, f"{page} took {elapsed:.2f}s"
 
 
+def test_screen_defaults_show_everything():
+    at = _app().run()
+    at.switch_page("pages/1_Screen.py").run()
+    loans = [mt.value for mt in at.metric if mt.label == "Loans"]
+    assert loans == ["8,394"]
+    assert len(at.dataframe[1].value) == 831  # distressed tab
+
+
 def _metric(at, label):
     return next(mt.value for mt in at.metric if mt.label == label)
 
@@ -44,6 +52,7 @@ def test_loan_detail_override_changes_result():
     at = _app().run()
     at.switch_page("pages/2_Loan_detail.py").run()
     before = _metric(at, "Max new loan")
+    assert not any("Overrides applied" in str(i.value) for i in at.info)  # untouched widgets = no overrides
     dscr = next(n for n in at.number_input if n.label == "Min DSCR (x)")
     dscr.set_value(1.0).run()
     assert not at.exception

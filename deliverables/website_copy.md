@@ -36,7 +36,7 @@ Every number on the loan page shows the filing field it came from.
 
 ## Proof
 
-We froze the tool as of December 2023 (December 2023 filings, rates and hurdles) and checked what happened to each loan through November 2026. Loans flagged with a refi gap went bad (special servicing, 60+ days delinquent, modification, extension or default at maturity) at 9.0%, against 4.2% for loans without the flag. The flag caught 61% of the loans that went bad, a median of 20.6 months before the first sign of trouble. Loans with a gap over 25% went bad at 15.4%.
+We froze the tool as of December 2023 (December 2023 filings, rates and hurdles) and checked what happened to each loan through November 2026. Loans flagged with a refi gap went bad (special servicing, 60+ days delinquent, modification, extension or default at maturity) at 9.0%, against 4.2% for loans without the flag. The flag caught 61% of the loans that went bad. For a flagged loan that went bad, the first sign of trouble came a median 20.6 months after the December 2023 snapshot, so the flag was on the screen well before the event. Loans with a gap over 25% went bad at 15.4%.
 
 ## Data and limits
 

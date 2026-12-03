@@ -63,6 +63,29 @@ def test_private_other_debt_and_reserves():
     assert private.annualize_t12(900_000, 9) == (1_200_000, 12 / 9)
 
 
+def test_private_zero_amortization_is_full_io():
+    f = {"ptype": "MF", "zip": "10001", "orig_date": "2021-01-01", "mat": "2031-01-01", "io_term": 0, "amort_term": 0,
+         "rate": 0.04, "rate_type": "fixed", "cur_bal": 20e6, "noi": 1.5e6}
+    assert private.build_loan(f, ASOF).balloon.iloc[0] == pytest.approx(20e6)
+
+
+def test_schemas_within_api_limits():
+    """API caps: 16 union-typed and 24 optional parameters per request (structured-outputs docs)."""
+    def walk(s):
+        n_union = n_opt = 0
+        if isinstance(s, dict):
+            props = s.get("properties", {})
+            n_opt += len(set(props) - set(s.get("required", [])))
+            for v in props.values():
+                n_union += isinstance(v.get("type"), list) or "anyOf" in v
+            for v in list(props.values()) + ([s["items"]] if "items" in s else []):
+                u, o = walk(v); n_union += u; n_opt += o
+        return n_union, n_opt
+    for schema in (ai.extraction_schema(), ai.filter_tool()["input_schema"]):
+        u, o = walk(schema)
+        assert u <= 16 and o <= 24, (u, o)
+
+
 def test_overrides_change_result(res, cal):
     row = res[(res.bucket == "ranked") & (res.gap > 0)].head(1)
     base = refi.run(row, cal, ASOF).iloc[0]
@@ -81,6 +104,13 @@ def test_cohort_ladder(res):
     assert loan["loan_id"] not in set(b["peers"].loan_id)
     odd = dict(loan, zip="00000", cbsa="none", state="ZZ", orig_date="1990-01-01", rate=0.15)
     assert cohort.benchmark(ranked, odd)["level"] == "type, national"
+
+
+def test_pdf_is_one_page_for_long_pari_passu_loan(res):
+    from pypdf import PdfReader
+    import io
+    r = res[res.name.str.contains("MGM Grand", case=False, na=False)].iloc[0].to_dict()
+    assert len(PdfReader(io.BytesIO(export.loan_pdf(r, ASOF))).pages) == 1
 
 
 def test_pdf_handles_non_ascii(res):
@@ -116,7 +146,7 @@ def test_query_unmappable_changes_nothing():
 
 
 def test_extract_parses_json_and_handles_refusal():
-    payload = {k: {"value": None, "document": None, "page": None, "quote": None} for k in ai.FIELDS}
+    payload = {k: {"value": "", "document": "", "page": "", "quote": ""} for k in ai.FIELDS}
     payload |= {"noi_candidates": [], "tenants": [], "alternatives": []}
     c = FakeClient([SimpleNamespace(type="text", text=json.dumps(payload))])
     out, msg = ai.extract([("t12.csv", b"NOI,100")], client=c)

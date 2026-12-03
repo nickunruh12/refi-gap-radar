@@ -41,8 +41,10 @@ def _call(client, **kw):
 
 
 # ---------- (1) document extraction ----------
+# API limit: at most 16 union-typed (nullable) parameters per request, so extraction uses plain strings
+# with "" meaning not found (docs: platform.claude.com/docs/en/build-with-claude/structured-outputs, complexity limits).
 def _field():
-    s = {"type": ["string", "null"]}
+    s = {"type": "string"}
     return {"type": "object", "additionalProperties": False, "required": ["value", "document", "page", "quote"],
             "properties": {"value": s, "document": s, "page": s, "quote": s}}
 
@@ -66,28 +68,26 @@ NOI_KINDS = ["T-12 trailing actual", "OM trailing actual", "OM pro forma", "othe
 def extraction_schema():
     noi = {"type": "object", "additionalProperties": False,
            "required": ["kind", "amount", "months_covered", "period_end", "document", "page", "quote"],
-           "properties": {"kind": {"type": "string", "enum": NOI_KINDS}, "amount": {"type": ["number", "null"]},
-                          "months_covered": {"type": ["number", "null"]}, "period_end": {"type": ["string", "null"]},
-                          "document": {"type": ["string", "null"]}, "page": {"type": ["string", "null"]},
-                          "quote": {"type": ["string", "null"]}}}
+           "properties": {"kind": {"type": "string", "enum": NOI_KINDS}, "amount": {"type": "string"},
+                          "months_covered": {"type": "string"}, "period_end": {"type": "string"},
+                          "document": {"type": "string"}, "page": {"type": "string"}, "quote": {"type": "string"}}}
     ten = {"type": "object", "additionalProperties": False, "required": ["name", "sf", "lease_expiration", "annual_rent", "document", "page"],
-           "properties": {"name": {"type": "string"}, "sf": {"type": ["number", "null"]},
-                          "lease_expiration": {"type": ["string", "null"]}, "annual_rent": {"type": ["number", "null"]},
-                          "document": {"type": ["string", "null"]}, "page": {"type": ["string", "null"]}}}
+           "properties": {"name": {"type": "string"}, "sf": {"type": "string"}, "lease_expiration": {"type": "string"},
+                          "annual_rent": {"type": "string"}, "document": {"type": "string"}, "page": {"type": "string"}}}
     props = {k: _field() for k in FIELDS}
     props["noi_candidates"] = {"type": "array", "items": noi}
     props["tenants"] = {"type": "array", "items": ten}
     props["alternatives"] = {"type": "array", "items": {"type": "object", "additionalProperties": False,
                              "required": ["field", "value", "document", "page"],
                              "properties": {"field": {"type": "string"}, "value": {"type": "string"},
-                                            "document": {"type": "string"}, "page": {"type": ["string", "null"]}}}}
+                                            "document": {"type": "string"}, "page": {"type": "string"}}}}
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 EXTRACT_PROMPT = """You are reading commercial real estate loan and property documents for ONE property.
 Fill every field of the schema. For each value give the file name, the page (PDF page number, or sheet name for a spreadsheet) and the exact line you read it from.
 Rules:
-- Only report values printed in the documents. If a value is not in the documents, return null for value, document, page and quote. Never estimate or compute a value.
+- Only report values printed in the documents. If a value is not in the documents, return "" (empty string) for value, document, page and quote. Never estimate or compute a value. Write numbers as printed digits (e.g. 1250000 or 4.25).
 - Loan terms come from a loan agreement, promissory note, servicer statement or existing-loan term sheet. NOI comes from a T-12 operating statement; property facts from the offering memorandum (OM).
 - noi_candidates: list every NOI figure you find, labeled by kind: "T-12 trailing actual", "OM trailing actual", "OM pro forma" (any projected, stabilized or underwritten year), or "other". Give the amount as printed and the number of months it covers.
 - tenants: the rent roll's largest tenants (up to 10) with SF, lease expiration (YYYY-MM-DD) and annual rent.
@@ -130,7 +130,16 @@ def extract(files, client=None):
     text = next((b.text for b in resp.content if b.type == "text"), None)
     if not text:
         return None, "No extraction returned."
-    return json.loads(text), "ok"
+    return _blank_to_none(json.loads(text)), "ok"
+
+
+def _blank_to_none(x):
+    """Schema uses "" for not found; the app treats not found as None."""
+    if isinstance(x, dict):
+        return {k: _blank_to_none(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_blank_to_none(v) for v in x]
+    return None if x == "" else x
 
 
 # ---------- (2) query box ----------
@@ -155,7 +164,7 @@ def query_to_filters(text, asof, client=None):
     if client is None:
         return None, NOT_CONFIGURED
     asof = pd.Timestamp(asof)
-    resp = _call(client, max_tokens=2000, tools=[filter_tool()], tool_choice={"type": "auto"},
+    resp = _call(client, max_tokens=8000, tools=[filter_tool()], tool_choice={"type": "auto"},
                  system=QUERY_SYSTEM.format(asof=f"{asof:%Y-%m-%d}", asof_month=f"{asof:%Y-%m}"),
                  messages=[{"role": "user", "content": text}])
     if resp.stop_reason == "refusal":

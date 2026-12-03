@@ -30,4 +30,4 @@ Confirm the fields, click Run refi test, and scroll to the cohort benchmark.
 
 ## Close (3:40)
 Open Backtest.
-"We froze the tool at December 2023. Loans it flagged with a gap went bad at 9.0%, against 4.2% for the rest, about 20 months before the first sign of trouble."
+"We froze the tool at December 2023. Loans it flagged with a gap went bad at 9.0%, against 4.2% for the rest. The trouble showed up about 20 months after that snapshot."

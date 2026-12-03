@@ -19,7 +19,7 @@ The work that took the time is the part that makes the numbers right.
 - Rate math. Treasury yields are converted from semiannual to monthly-pay, forwards start at each loan's maturity, and Actual/360 interest is annualized at 365/360. Three real loans were hand-checked and the engine matched to the cent.
 - The private path. Documents go to Claude for extraction, each value comes back with its page and quoted line, and nothing runs until the user confirms each field.
 
-Trepp and CRED iQ sell loan-level CMBS data, and a subscriber could build a version of this inside their platform. The edge is a sourced answer to the refinance question for each loan, with a backtest behind it. Neither publishes that loan by loan.
+Trepp and CRED iQ sell loan-level CMBS data, and a subscriber could build a version of this inside their platform. The edge here is a sourced refinance answer for each loan, built only from public data, with a backtest behind it.
 
 ## Is there proof?
 
@@ -35,4 +35,4 @@ A backtest. We ran the tool as of 2023-12-29, using only data available on that 
 
 "Bad" means a special servicing transfer, 60+ days delinquent, a modification or extension, or still outstanding past maturity. Of the 6,581 observed loans, 6.2% went bad. Loans with a gap over 25% went bad at 15.4%, against 4.2% for loans with no gap.
 
-There are two limits. First, public asset-level data starts with deals from late 2016, so only 314 of the December 2023 loans reached maturity by November 2026. On that subset the refi gap flag still beats unflagged loans, but by between 1.3x and 2.1x depending on how the 185 loans that left the files without a payoff code are counted. Second, rollover did not beat the base rate on the observed subset. Nothing was tuned after seeing outcomes.
+Lead time is measured from the 2023-12-29 snapshot to the first bad event, so it is similar for every flag (flagged refi-gap loans 20.6 months, unflagged bad loans 21.4 months). It shows how far ahead the screen was, not that flagged loans failed sooner. There are two limits. First, public asset-level data starts with deals from late 2016, so only 314 of the December 2023 loans reached maturity by November 2026. On that subset the refi gap flag still beats unflagged loans, but by between 1.3x and 2.1x depending on how the 185 loans that left the files without a payoff code are counted. Second, rollover did not beat the base rate on the observed subset. Nothing was tuned after seeing outcomes.
