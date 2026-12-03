@@ -91,6 +91,7 @@ Hidden stress on ranked loans: 455 -> 390 (42 to insufficient data, 14 by annual
 - Matured by Nov 2026: 314 loans, 307 resolved (34.5% bad). Refi gap 48.1% vs 27.6% (1.74x), recall 47.2%; hidden stress 70.0% vs 33.3% (2.1x, 10 loans); stale value 1.6x; NOI at risk 1.52x. Over-25% band 66.7% bad vs 27.6% no gap. Bounds for the 7 unknown: refi gap lift 1.70x-1.75x. Late-payoff sensitivity: counted clean, refi-gap lift 2.04x.
 
 ## Needs Nick
+- Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.
 - Confirm the late-payoff rule above (payoff > 31 days after the test date = bad); after the spot-check fixes the sensitivity is 1.74x vs 2.04x.
 - Shoppes at Dadeland: the evidence says its six-month dates hold annual figures, so it stays in hidden stress (0.94x). Check the servicer report if you show it in the demo.
 - Lodging DY review band 9-16% is my choice around the two cited figures; change it in scripts/qa_stage2.py TYPE_RANGES if you want a different band.
