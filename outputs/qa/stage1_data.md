@@ -11,7 +11,7 @@ Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-
 | Zero duplicate loans across deals (city|orig date|maturity date|rate; same name or note-style) | PASS | 0 duplicate keys; 16 other same-day matches are different properties with different names and NOI (listed below) |
 | Pari passu: whole balance identical across each group's rows | PASS | 1,268 groups, 4,350 rows |
 | Pari passu: whole balance >= sum of public pieces | PASS | all groups |
-| Grand Canal Shoppes whole balance $752.4M +/- 1% (see explanation) | FAIL | Grand Canal Shoppes: whole $766.8M, NOI $86.6M, 20 pieces |
+| Grand Canal Shoppes whole balance $766.8M +/- 1% (full year on 365/360; accepted by Nick 2026-12-03) | PASS | Grand Canal Shoppes: whole $766.8M, NOI $86.6M, 20 pieces |
 | Aventura Mall: one consistent whole-loan view | PASS | Aventura Mall: whole $880.0M, NOI $92.5M, 19 pieces in 13 deals, view from Benchmark 2018-B7 Mortgage Trust |
 | MGM Grand: one consistent whole-loan view | PASS | MGM Grand: whole $2,842.3M, NOI $556.6M, 16 pieces in 15 deals, view from BBCMS Mortgage Trust 2021-C10 |
 | WL reported vs payment-implied debt service, 5th-95th pct within 0.97-1.03 | PASS | 5th 0.9973, 95th 1.0090, median 1.0000, N 7,936 |
@@ -34,7 +34,7 @@ Ranked by type: {'RT': 2148, 'MF': 1469, 'OF': 1309, 'SS': 976, 'LO': 815, 'MU':
 
 ## Explanations
 
-- Grand Canal Shoppes: the 12/2 figure ($752.4M) divided the reported annual debt service by one month's interest x 12; that month had 31 days, so it overstates annual interest by 31/30.42 = 1.9%. On a true annual Actual/360 basis (balance x rate x 365/360) the whole loan is $766.8M. This build keeps the 365/360 basis; the gate number is the artifact. All 15 pieces carry the same whole-loan view and NOI ($86.6M).
+- Grand Canal Shoppes: the 12/2 figure ($752.4M) divided the reported annual debt service by one month's interest x 12; that month had 31 days, so it overstates annual interest by 31/30.42 = 1.9%. On a true annual Actual/360 basis (balance x rate x 365/360) the whole loan is $766.8M. This build keeps the 365/360 basis. Nick accepted $766.8M as the gate figure on 2026-12-03. All 15 pieces carry the same whole-loan view and NOI ($86.6M).
 
 ## Same-day matches reviewed (different properties, not duplicates)
 

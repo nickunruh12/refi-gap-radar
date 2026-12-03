@@ -8,7 +8,8 @@ from rgr.export import to_csv
 from rgr.filters import BANDS, PTYPES, apply_filters, describe
 
 ui.header("Screen", "Ranked by refi gap as a share of the balloon (forward base case, like-for-like refinance).")
-r = ui.results()
+basis = ui.hurdle_basis()
+r = ui.results(hurdle_basis=basis)
 ranked_all = r[r.bucket == "ranked"]
 
 # ----- plain-English query box (AI) -----
@@ -60,7 +61,8 @@ with tab_r:
     b.metric("With a gap", f"{len(gap):,}")
     c.metric("Total gap", f"${gap.gap.sum() / 1e9:,.2f}bn")
     chips = " | ".join(f"{n}: {int(view[k].sum()):,}" for k, n in ui.FLAG_NAMES.items())
-    st.caption("Flag counts in view: " + chips + ". Flags are separate signals, not a combined score.")
+    st.caption("Flag counts in view: " + chips + ". Flags are separate signals, not a combined score."
+               + (" Sized with median hurdles (typical lender)." if basis == "median" else " Sized at the lender's limit (P10 DSCR / debt yield, P90 LTV)."))
     st.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
     st.download_button("Download CSV", to_csv(view.drop(columns=["group"], errors="ignore")), "refi_gap_screen.csv", "text/csv")
     pick = st.selectbox("Open loan detail", view.loan_id.head(500), format_func=lambda i: f"{view.set_index('loan_id').name.get(i)} ({i})",

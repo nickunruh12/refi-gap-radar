@@ -89,14 +89,19 @@ def base_rates(loans, s, asof, backtest=False):
     return np.where(floating, sofr_fwd, tsy_fwd), np.where(floating, sofr_spot, tsy_spot), t1
 
 
-def hurdles(loans, s, cal):
-    """Spread and sizing hurdles: a deterministic table lookup by property type x structure."""
+HURDLE_BASES = {"limit": ("dscr_min", "dy_min", "ltv_max"), "median": ("dscr_median", "dy_median", "ltv_median")}
+
+
+def hurdles(loans, s, cal, basis="limit"):
+    """Spread and sizing hurdles: a deterministic table lookup by property type x structure.
+    basis "limit" = lender's limit (P10 DSCR / DY, P90 LTV); "median" = typical lender (median of recent originations)."""
     ct = cal_type(loans.ptype).to_numpy()
     c = cal.set_index("ctype")
     get = lambda col: c[col].reindex(ct).to_numpy(float)  # noqa: E731
-    h = pd.DataFrame({"dscr_min": get("dscr_min"), "dy_min": get("dy_min"), "ltv_max": get("ltv_max"),
+    d, y, v = HURDLE_BASES[basis]
+    h = pd.DataFrame({"dscr_min": get(d), "dy_min": get(y), "ltv_max": get(v),
                       "spread": get("spread"), "cap": get("cap")}, index=loans.index)
-    h["hurdle_source"] = c["source"].reindex(ct).to_numpy()
+    h["hurdle_source"] = c["source"].reindex(ct).to_numpy() + ("; median hurdles (typical lender)" if basis == "median" else "")
     h["spread_source"] = "calibrated conduit fixed spread over matched Treasury (" + h.hurdle_source + ")"
     kind = s.kind.to_numpy()
     flo = np.isin(kind, ["floating", "bridge"])
@@ -116,14 +121,14 @@ def hurdles(loans, s, cal):
     return h
 
 
-def run(loans, cal, asof, structure="like-for-like", amort_choice="same as current loan", overrides=None, backtest=False):
+def run(loans, cal, asof, structure="like-for-like", amort_choice="same as current loan", overrides=None, backtest=False, hurdle_basis="limit"):
     """Vectorized refi test. `overrides` (all optional, scalars): dscr_min, dy_min, ltv_max, cap, spread, cost_pct,
     noi_growth (annual, to the test date), rate_shift (added to the all-in rate), cap_shift."""
     o = dict(cost_pct=0.015, noi_growth=0.0, rate_shift=0.0, cap_shift=0.0)
     o.update({k: v for k, v in (overrides or {}).items() if v is not None})
     loans = loans.reset_index(drop=True)
     s = structure_frame(loans, structure, amort_choice)
-    h = hurdles(loans, s, cal)
+    h = hurdles(loans, s, cal, hurdle_basis)
     for k in ["dscr_min", "dy_min", "ltv_max", "cap", "spread"]:
         if k in o:
             h[k] = o[k]

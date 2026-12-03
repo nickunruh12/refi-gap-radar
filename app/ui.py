@@ -10,6 +10,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from rgr.export import DISCLAIMER  # noqa: E402
+from rgr import flags, refi  # noqa: E402
 from rgr.flags import FLAG_NAMES  # noqa: E402
 
 ASOF = "2026-12-01"
@@ -17,12 +18,31 @@ ASOF_NOTE = ("Data as of 2026-12-01: latest Schedule AL (EX-102) filing per CMBS
              "Treasury curve FRED 2026-12-01; SOFR forward curve A.CRE 2026-12-02.")
 
 
+MEDIAN_TOGGLE = "Typical lender (median hurdles)"
+MEDIAN_HELP = ("Default sizes each loan at the lender's limit: 10th-percentile DSCR and debt yield, 90th-percentile LTV of "
+               "loans originated in the last 12 months. On: medians of the same loans (what a typical recent loan got).")
+
+
 @st.cache_data(show_spinner=False)
-def results(label="latest"):
+def results(label="latest", hurdle_basis="limit"):
     r = pd.read_parquet(ROOT / f"data/processed/results_{label}.parquet")
-    for k in FLAG_NAMES:  # insufficient-data rows have no flags: store False, not missing
+    if hurdle_basis != "limit":  # re-run the refi test and flags with median hurdles (vectorized, well under a second)
+        scope = r.bucket.isin(["ranked", "distressed"])
+        loans = r[scope].reset_index(drop=True)
+        res = refi.run(loans, calibration(label), ASOF, hurdle_basis=hurdle_basis)
+        fl = flags.compute(loans, res)
+        new = pd.concat([res.drop(columns="loan_id"), fl.drop(columns="loan_id")], axis=1)
+        new.index = r.index[scope]
+        r.loc[scope, new.columns] = new
+    for k in [*FLAG_NAMES, *flags.CONTEXT_NAMES]:  # insufficient-data rows have no flags: store False, not missing
         r[k] = r[k].fillna(False).astype(bool)
     return r
+
+
+def hurdle_basis(where=st.sidebar):
+    """The 'Typical lender (median hurdles)' toggle, shared by Screen and Loan detail."""
+    on = where.toggle(MEDIAN_TOGGLE, key="median_hurdles", help=MEDIAN_HELP)
+    return "median" if on else "limit"
 
 
 @st.cache_data(show_spinner=False)
@@ -80,4 +100,4 @@ def table(df):
     return t.rename(columns=TABLE_COLS)
 
 
-__all__ = ["ROOT", "ASOF", "FLAG_NAMES", "results", "calibration", "zip_map", "backtest", "header", "footer", "m", "p", "table"]
+__all__ = ["ROOT", "ASOF", "FLAG_NAMES", "results", "hurdle_basis", "calibration", "zip_map", "backtest", "header", "footer", "m", "p", "table"]

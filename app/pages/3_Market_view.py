@@ -31,7 +31,7 @@ fig.update_traces(customdata=counts.fillna(0).to_numpy()[..., None], hovertempla
 st.plotly_chart(fig, width="stretch")
 
 st.subheader("Maturity wall by quarter")
-order = ["f_refi_gap", "f_hidden_stress", "f_stale_value", "f_noi_at_risk", "f_rollover"]
+order = ["f_refi_gap", "f_hidden_stress", "f_stale_value", "f_noi_at_risk"]
 st.caption("Balloon $ by test-date quarter. Each loan counted once, under its first flag in this order: "
            + ", ".join(ui.FLAG_NAMES[k] for k in order) + "; otherwise 'No flag'.")
 first = np.select([ranked[k] for k in order], [ui.FLAG_NAMES[k] for k in order], "No flag")
@@ -40,6 +40,6 @@ w = w[w.test_date <= pd.Timestamp(ui.ASOF) + pd.DateOffset(years=10)]
 wall = w.groupby(["quarter", "flag"]).balloon.sum().div(1e9).reset_index(name="balloon_bn")
 fig2 = px.bar(wall, x="quarter", y="balloon_bn", color="flag", labels={"balloon_bn": "Balloon ($bn)", "quarter": "Test-date quarter"},
               category_orders={"flag": [ui.FLAG_NAMES[k] for k in order] + ["No flag"]},
-              color_discrete_sequence=["#B23A3A", "#E07B39", "#E3B23C", "#6C8EBF", "#9DB4CF", "#D9DEE5"])
+              color_discrete_sequence=["#B23A3A", "#E07B39", "#E3B23C", "#6C8EBF", "#D9DEE5"])
 st.plotly_chart(fig2, width="stretch")
 ui.footer()

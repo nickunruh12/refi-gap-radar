@@ -1,0 +1,25 @@
+loans to resolve 185 deals 89
+0 paid off
+10 paid off
+20 paid off
+30 still unknown
+40 paid off
+50 paid off
+60 paid off
+70 paid off
+80 paid off
+90 paid off
+100 paid off
+110 paid off
+120 paid off
+130 paid off
+140 paid off
+150 paid off
+160 paid off
+170 paid off
+180 paid off
+resolution
+paid off               173
+still unknown           11
+loss or liquidation      1
+Name: count, dtype: int64

@@ -1,7 +1,9 @@
 """Screen 6: every default with its source and as-of date."""
+import pandas as pd
 import streamlit as st
 
 import ui
+from rgr.flags import CUTOFF_LABELS, CUTOFFS
 
 ui.header("Methods and sources")
 st.markdown("""
@@ -17,8 +19,17 @@ st.markdown("""
 
 **Sizing.** Max loan = min(NCF / (DSCR_min x k), NOI / DY_min, LTV_max x NOI / cap). Gap = balloon - max loan x (1 - 1.5% closing costs). Break-even rate solves DSCR loan net of costs = balloon.
 
-**Hurdles.** Calibrated on loans originated in the 12 months before the snapshot: DSCR and debt yield at the 10th percentile and LTV at the 90th percentile (the lender's limit, not the average loan); spreads and cap rates at the median. Types with fewer than 20 loans use all-property values (labeled).
+**Hurdles.** Calibrated on loans originated in the 12 months before the snapshot: DSCR and debt yield at the 10th percentile and LTV at the 90th percentile (the lender's limit, not the average loan); spreads and cap rates at the median. Types with fewer than 20 loans use all-property values (labeled). The toggle "Typical lender (median hurdles)" on Screen and Loan detail swaps in the medians.
+
+**Lodging debt yield.** The calibrated lodging minimum debt yield (13.4%) is kept, and the review range for lodging is 9-16% instead of the 6-12% used for other types, because hotel lenders size to higher debt yields: CRED iQ puts the balance-weighted debt yield of hotel CMBS loans at about 14.3% (globest.com, 2026-04-29) and Trepp reports a 2026 lodging debt yield of 12.69% (scotsmanguide.com, Jul 2026).
+
+**LTV cross-check.** The calibrated maximum LTV is used. CBRE's Q3 2026 commercial LTV of 64.3% (CBRE press release, 2026-11-09) is shown as a cross-check only: CBRE reports an average LTV of loans it closed, while the calibrated figure is a maximum (90th percentile), so ours should sit above it.
 """)
+st.subheader("Flag cutoffs (overridable in Loan detail, under Overrides)")
+st.dataframe(pd.DataFrame({"Cutoff": [CUTOFF_LABELS[k] for k in CUTOFFS],
+                           "Default": [f"{v:.2f}x" if "dscr" in k else f"{v:.0%}" for k, v in CUTOFFS.items()]}), hide_index=True)
+st.caption("Set by Nick Unruh, 2026-12-03. Hidden stress uses NCF over current whole-loan debt service. NOI at risk applies the largest tenant's SF share of NRA to gross revenue, before downtime, TI and LC. "
+           "Rollover (top-3 tenant expiring in the 24 months before the test date) is shown as context on the Tenant rollover screen, not as a flag: it did not predict outcomes in the backtest.")
 st.subheader("Calibrated hurdles (loans originated 2025-12-01 to 2026-12-01)")
 cal = ui.calibration().copy()
 show = cal[["ctype", "n", "dscr_min", "dy_min", "ltv_max", "dscr_median", "dy_median", "ltv_median", "spread", "cap", "source"]].copy()

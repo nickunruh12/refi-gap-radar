@@ -14,13 +14,16 @@ sys.path.insert(0, str(ROOT))
 from rgr.normalize import TYPE_NAMES  # noqa: E402
 
 CROSS = {
-    "ALL": "CBRE Q3 2026 (all CBRE-closed): DSCR 1.32x, DY 9.5%, LTV 59.3% commercial (press release says 64.3%); Trepp 2026 conduit: 1.89x, 13.20%, 58.5%",
+    "ALL": "CBRE Q3 2026 (all CBRE-closed): DSCR 1.32x, DY 9.5%, commercial LTV 64.3% (press release; CBRE reports an average LTV, ours is a maximum); Trepp 2026 conduit: 1.89x, 13.20%, 58.5%",
     "MF": "CBRE Q3 2026: MF LTV 66.3%, spread 167 bp; Trepp YTD Jul 2026 MF (all CMBS): DY 8.20%, LTV 68.4%, DSCR 1.33x; CRED iQ conduit MF LTV 62.0%",
     "OF": "CBRE Q3 2026 commercial spread 197 bp; Scotsman/Trepp 2026 office DY 10.11%; CRED iQ office LTV 49.5%, DSCR 1.94x",
     "RT": "CBRE commercial spread 197 bp; Scotsman/Trepp retail DY 11.37%; CRED iQ retail LTV 47.8%, DY 20.3%",
-    "LO": "CBRE commercial spread 197 bp; Scotsman/Trepp lodging DY 12.69%; CRED iQ hotel DY 22.4%",
+    "LO": "CBRE commercial spread 197 bp; Trepp 2026 lodging DY 12.69% (scotsmanguide.com); CRED iQ balance-weighted hotel CMBS DY about 14.3% (globest.com, 2026-04-29)",
 }
 RANGES = {"dscr_min": (1.10, 1.60), "dy_min": (0.06, 0.12), "ltv_max": (0.55, 0.80)}
+# Per-type review ranges (Nick, 2026-12-03). Lodging lenders require more debt yield: Trepp 2026 lodging DY 12.69%
+# (scotsmanguide.com) and CRED iQ balance-weighted hotel CMBS DY about 14.3% (globest.com, 2026-04-29).
+TYPE_RANGES = {"LO": {"dy_min": (0.09, 0.16)}}
 
 
 def calibration_md():
@@ -35,11 +38,12 @@ def calibration_md():
     for r in cal.itertuples():
         lines.append(f"| {r.ctype} {TYPE_NAMES.get(r.ctype, 'All property')} | {int(r.n)} | {r.dscr_min:.2f}x | {r.dscr_median:.2f}x | {r.dy_min:.2%} | {r.dy_median:.2%} | "
                      f"{r.ltv_max:.1%} | {r.ltv_median:.1%} | {r.spread * 1e4:.0f} bp | {r.cap:.2%} | {r.source} | {CROSS.get(r.ctype, CROSS['ALL'] if r.ctype == 'ALL' else 'CBRE commercial spread 197 bp (Q3 2026)')} |")
-        for k, (lo, hi) in RANGES.items():
+        for k, (lo, hi) in {**RANGES, **TYPE_RANGES.get(r.ctype, {})}.items():
             v = getattr(r, k)
             if not lo <= v <= hi:
                 flags.append(f"- {r.ctype}: {k} = {v:.4f} is outside {lo}-{hi}. Left as calibrated; for Nick to review.")
-    lines += ["", "## Out-of-range flags for Nick", ""] + (flags or ["- none"])
+    lines += ["", "## Out-of-range flags for Nick", "",
+              "Review ranges: DSCR 1.10-1.60x, LTV 55-80%, debt yield 6-12% except lodging 9-16% (Trepp 2026 lodging DY 12.69%, scotsmanguide.com; CRED iQ hotel CMBS DY about 14.3%, globest.com 2026-04-29).", ""] + (flags or ["- none"])
     lines += ["", "Floating spreads: no floating-rate originations and no ARM margins in the filings, so floating structures use public bridge / CRE CLO spreads (rgr/defaults_sources.md).",
               "Sources for cross-checks: rgr/defaults_sources.md (CBRE Q3 2026 capital markets report 2026-11-05; TreppTalk 2026-08-11; CRED iQ 2026-09-17; Scotsman Guide Jul 2026)."]
     (ROOT / "outputs/qa/calibration.md").write_text("\n".join(lines) + "\n")

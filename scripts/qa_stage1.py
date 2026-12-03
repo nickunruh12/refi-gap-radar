@@ -51,8 +51,8 @@ def main():
         x = loans[loans.name.fillna("").str.contains(pattern, case=False, regex=True)]
         return x
     gc = show("grand canal")
-    gc_ok = len(gc) == 1 and abs(gc.whole_bal.iloc[0] / 752.4e6 - 1) <= 0.01
-    check("Grand Canal Shoppes whole balance $752.4M +/- 1% (see explanation)", gc_ok, "; ".join(f"{r.name}: whole ${r.whole_bal/1e6:,.1f}M, NOI ${r.noi_ann/1e6:,.1f}M, {r.n_rows} pieces" for r in gc.itertuples()))
+    gc_ok = len(gc) == 1 and abs(gc.whole_bal.iloc[0] / 766.8e6 - 1) <= 0.01
+    check("Grand Canal Shoppes whole balance $766.8M +/- 1% (full year on 365/360; accepted by Nick 2026-12-03)", gc_ok, "; ".join(f"{r.name}: whole ${r.whole_bal/1e6:,.1f}M, NOI ${r.noi_ann/1e6:,.1f}M, {r.n_rows} pieces" for r in gc.itertuples()))
     for label, pat in [("Aventura Mall", "aventura mall"), ("MGM Grand", "mgm grand")]:
         x = show(pat)
         r = rows[rows.group.isin(x.group)] if "group" in x else rows.iloc[0:0]
@@ -79,7 +79,7 @@ def main():
            "Excluded by reason: " + str(loans[loans.bucket == "excluded"].bucket_reason.value_counts().to_dict()), "",
            "Ranked by type: " + str(loans[loans.bucket == "ranked"].ptype.value_counts().to_dict()), "",
            "## Explanations", "",
-           "- Grand Canal Shoppes: the 12/2 figure ($752.4M) divided the reported annual debt service by one month's interest x 12; that month had 31 days, so it overstates annual interest by 31/30.42 = 1.9%. On a true annual Actual/360 basis (balance x rate x 365/360) the whole loan is $766.8M. This build keeps the 365/360 basis; the gate number is the artifact. All 15 pieces carry the same whole-loan view and NOI ($86.6M).",
+           "- Grand Canal Shoppes: the 12/2 figure ($752.4M) divided the reported annual debt service by one month's interest x 12; that month had 31 days, so it overstates annual interest by 31/30.42 = 1.9%. On a true annual Actual/360 basis (balance x rate x 365/360) the whole loan is $766.8M. This build keeps the 365/360 basis. Nick accepted $766.8M as the gate figure on 2026-12-03. All 15 pieces carry the same whole-loan view and NOI ($86.6M).",
            "", "## Same-day matches reviewed (different properties, not duplicates)", "", review.to_markdown(index=False), "",
            f"Rate type (in scope): {ins.rate_type.value_counts().to_dict()}; ARD loans: {(ins.test_basis == 'ARD').sum()}; NOI source: {ins.noi_source.str.split(',').str[0].value_counts().to_dict()}"]
     (ROOT / "outputs/qa/stage1_data.md").write_text("\n".join(out) + "\n")

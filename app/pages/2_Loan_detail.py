@@ -27,7 +27,8 @@ structs = [s for s in refi.STRUCTURES if x.ptype in ("MF", "MH") or "Agency" not
 c1, c2 = st.columns(2)
 structure = c1.selectbox("New-loan structure", structs, help="Like-for-like = same rate type, nearest standard term, same amortization")
 amort = c2.selectbox("Amortization", refi.AMORT_CHOICES)
-base = refi.run(row, cal, ui.ASOF, structure, amort).iloc[0]
+basis = ui.hurdle_basis(st)
+base = refi.run(row, cal, ui.ASOF, structure, amort, hurdle_basis=basis).iloc[0]
 default_res = refi.run(row, cal, ui.ASOF).iloc[0]
 
 with st.expander("Overrides (blank = default shown)"):
@@ -56,13 +57,20 @@ with st.expander("Overrides (blank = default shown)"):
     def same(a, b):
         return (pd.isna(a) and pd.isna(b)) or (pd.notna(a) and pd.notna(b) and abs(a - b) < 1e-6)
     changed = {k: v for k, v in ov.items() if not same(v, defaults[k])}
+    st.markdown("**Flag cutoffs**")
+    k1, k2, k3, k4 = st.columns(4)
+    cut = {"hidden_stress_dscr": k1.number_input(flags.CUTOFF_LABELS["hidden_stress_dscr"] + " (x)", value=flags.CUTOFFS["hidden_stress_dscr"], step=0.05),
+           "stale_ltv": k2.number_input(flags.CUTOFF_LABELS["stale_ltv"] + " (%)", value=flags.CUTOFFS["stale_ltv"] * 100, step=5.0) / 100,
+           "stale_value_drop": k3.number_input(flags.CUTOFF_LABELS["stale_value_drop"] + " (%)", value=flags.CUTOFFS["stale_value_drop"] * 100, step=5.0) / 100,
+           "noi_risk_dscr": k4.number_input(flags.CUTOFF_LABELS["noi_risk_dscr"] + " (x)", value=flags.CUTOFFS["noi_risk_dscr"], step=0.05)}
+    cut_changed = {k: v for k, v in cut.items() if not same(v, flags.CUTOFFS[k])}
 
-res = refi.run(row, cal, ui.ASOF, structure, amort, overrides=changed)
-fl = flags.compute(row, res).iloc[0]
+res = refi.run(row, cal, ui.ASOF, structure, amort, overrides=changed, hurdle_basis=basis)
+fl = flags.compute(row, res, cut_changed).iloc[0]
 cur = res.iloc[0]
 full = {**x.to_dict(), **cur.to_dict(), "flags": fl["flags"]}
-if changed:
-    st.info("Overrides applied: " + ", ".join(changed))
+if changed or cut_changed:
+    st.info("Overrides applied: " + ", ".join([*changed, *cut_changed]))
 
 a, b, c, d, e = st.columns(5)
 a.metric("Balloon at test date", ui.m(x.balloon))
@@ -72,8 +80,8 @@ d.metric("Binding test", cur.binding)
 e.metric("Break-even all-in rate", ui.p(cur.be_rate, 2))
 st.caption(cur.be_note + (". Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else "."))
 
-if structure != "like-for-like" or amort != refi.AMORT_CHOICES[0] or changed:
-    st.markdown("**Compared with the default (like-for-like, calibrated hurdles)**")
+if structure != "like-for-like" or amort != refi.AMORT_CHOICES[0] or changed or basis != "limit":
+    st.markdown("**Compared with the default (like-for-like, calibrated hurdles at the lender's limit)**")
     comp = pd.DataFrame({"": ["All-in rate", "Max new loan", "Refi gap", "Gap %", "Binding test"],
                          "Default": [ui.p(default_res.all_in, 2), ui.m(default_res.max_loan), ui.m(default_res.gap), ui.p(default_res.gap_pct), default_res.binding],
                          "Your choice": [ui.p(cur.all_in, 2), ui.m(cur.max_loan), ui.m(cur.gap), ui.p(cur.gap_pct), cur.binding]})
@@ -87,8 +95,8 @@ st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.r
            f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
 
 st.subheader("Scenarios")
-cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": 0.005}).iloc[0]
-cap_dn = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": -0.005}).iloc[0]
+cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": 0.005}, hurdle_basis=basis).iloc[0]
+cap_dn = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": -0.005}, hurdle_basis=basis).iloc[0]
 st.dataframe(pd.DataFrame({
     "Scenario": ["Forward base", "Rate +100 bp", "Rate -100 bp", "Today's rates (reference)", "Cap rate +50 bp", "Cap rate -50 bp"],
     "All-in rate": [ui.p(cur.all_in, 2), ui.p(cur.all_in + 0.01, 2), ui.p(cur.all_in - 0.01, 2), ui.p(cur.today_rate, 2), ui.p(cur.all_in, 2), ui.p(cur.all_in, 2)],
@@ -104,6 +112,8 @@ for k, n in ui.FLAG_NAMES.items():
         st.markdown(f"- **{n}**: {fl[k.replace('f_', 'why_')]}")
 if not any_flag:
     st.markdown("No flags.")
+if fl["f_rollover"]:
+    st.caption(f"Context, not predictive in backtest: rollover. {fl['why_rollover']}.")
 if x.ptype not in ("OF", "RT", "IN", "WH", "MU", "HC"):
     st.caption("Rollover and NOI-at-risk apply only to office, retail, industrial, warehouse, mixed use and healthcare.")
 st.caption(f"Flag source: filing accession {x.accession} (CIK {x.cik}), filed {x.filing_date}.")

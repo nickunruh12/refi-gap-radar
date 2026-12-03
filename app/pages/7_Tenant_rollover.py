@@ -30,6 +30,12 @@ if states:
 if name:
     ten = ten[ten.Tenant.fillna("").str.contains(name, case=False, regex=False)]
 st.metric("Tenant leases expiring in the window", f"{len(ten):,}")
+bt = ui.backtest()
+obs = bt[bt.outcome != "unobserved"]
+seen = {"all observed loans": obs, "loans whose test date passed": obs[obs.tested]}
+st.caption("Rollover is context, not predictive in backtest. Dec 2023 loans with a top-3 tenant expiring in the 24 months before "
+           "their test date went bad at " + "; ".join(f"{d[d.f_rollover].bad.mean():.1%} vs {d[~d.f_rollover].bad.mean():.1%} without it ({k})" for k, d in seen.items())
+           + " (outcomes through Nov 2026; outputs/qa/backtest.md).")
 st.dataframe(ten.sort_values("Lease expires"), hide_index=True, width="stretch", height=520)
 st.caption("Office, retail, industrial, warehouse, mixed use and healthcare only. Share of NRA uses tenant SF / property NRA (labeled; rent share is not in the filings).")
 ui.footer()
