@@ -28,6 +28,18 @@ These are the loans for which the refinance test has actually happened, so the r
 | Stale value   |        35 |     26 | 74.3%      | 63.8%                 | 1.16x  | 30.2%    |                24.6  |
 | NOI at risk   |        48 |     36 | 75.0%      | 61.7%                 | 1.22x  | 41.9%    |                28.35 |
 
+Other bound: all 314 loans whose test date passed, with the 185 that left the files without a payoff code counted as clean (bad rate 27.4%). The truth lies between the two tables.
+
+| flag          |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |   median_lead_months |
+|:--------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|---------------------:|
+| Rollover      |        68 |     21 | 30.9%      | 26.4%                 | 1.17x  | 24.4%    |                32.3  |
+| Hidden stress |        11 |      7 | 63.6%      | 26.1%                 | 2.44x  | 8.1%     |                31.2  |
+| Refi gap      |       109 |     45 | 41.3%      | 20.0%                 | 2.06x  | 52.3%    |                25.8  |
+| Stale value   |        68 |     26 | 38.2%      | 24.4%                 | 1.57x  | 30.2%    |                24.6  |
+| NOI at risk   |        88 |     36 | 40.9%      | 22.1%                 | 1.85x  | 41.9%    |                28.35 |
+
+Share of loans carrying each flag, observed vs unobserved (test date passed): Rollover 27% observed vs 18% unobserved; Hidden stress 5% observed vs 2% unobserved; Refi gap 46% observed vs 27% unobserved; Stale value 27% observed vs 18% unobserved; NOI at risk 37% observed vs 22% unobserved. Unobserved loans carried fewer flags, consistent with payoffs dropping out of the files, so the observed-only table likely overstates bad rates.
+
 ## Bad rate by refi-gap band (Dec 2023 base case)
 
 All observed:
@@ -56,7 +68,7 @@ Test date passed:
 ## Limits
 
 - Public asset-level data starts with deals issued from late 2016, so most Dec 2023 loans have 10-year maturities in 2027 or later: only 314 reached their test date by Nov 2026. The all-loan table therefore mostly measures early distress, not the refinance itself.
-- 185 loans whose test date passed are no longer in the latest filing and carry no payoff code; they are excluded as unobserved. Most were probably paid off and dropped, so the bad rate in the test-date-passed table is likely overstated for every flag alike.
+- 185 loans whose test date passed are no longer in the latest filing and carry no payoff code; they are excluded as unobserved. Their deals still file, so most were probably paid off and dropped. Both bounds are shown above. A per-loan check of each loan's last filing would settle it (not done).
 
 ## Flags that did not beat the unflagged base rate
 

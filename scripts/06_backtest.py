@@ -110,6 +110,10 @@ def main():
     allm = pd.DataFrame([metrics(obs, f) for f in flags])
     tested = obs[obs.tested]
     tm = pd.DataFrame([metrics(tested, f) for f in flags])
+    tested_all = b[b.tested].assign(bad=lambda d: d.outcome.eq("bad"))  # unobserved counted as clean (other bound)
+    tm_lo = pd.DataFrame([metrics(tested_all, f) for f in flags])
+    unobs_t = b[b.tested & b.outcome.eq("unobserved")]
+    obs_flag_share = {FLAG_NAMES[f]: f"{tested[f].mean():.0%} observed vs {unobs_t[f].mean():.0%} unobserved" for f in flags}
     bands = obs.groupby("band").agg(loans=("loan_id", "size"), bad_rate=("bad", "mean")).reindex(["no gap", "0-10%", "10-25%", "over 25%"])
     bands_t = tested.groupby("band").agg(loans=("loan_id", "size"), bad_rate=("bad", "mean")).reindex(["no gap", "0-10%", "10-25%", "over 25%"])
 
@@ -128,12 +132,14 @@ def main():
           "## All observed loans", "", fmt(allm), "",
           f"## Loans whose test date has already passed (on or before Nov 2026): {len(tested):,} loans, bad rate {tested.bad.mean():.1%}", "",
           "These are the loans for which the refinance test has actually happened, so the refi-gap flag is judged on its own terms here.", "", fmt(tm), "",
+          f"Other bound: all {len(tested_all):,} loans whose test date passed, with the {len(unobs_t):,} that left the files without a payoff code counted as clean (bad rate {tested_all.bad.mean():.1%}). The truth lies between the two tables.", "", fmt(tm_lo), "",
+          "Share of loans carrying each flag, observed vs unobserved (test date passed): " + "; ".join(f"{k} {v}" for k, v in obs_flag_share.items()) + ". Unobserved loans carried fewer flags, consistent with payoffs dropping out of the files, so the observed-only table likely overstates bad rates.", "",
           "## Bad rate by refi-gap band (Dec 2023 base case)", "", "All observed:", "", bands.to_markdown(), "", "Test date passed:", "", bands_t.to_markdown(), "",
           "## Definitions", "", "- Hit rate = bad outcomes among flagged loans. Base rate = bad outcomes among loans without that flag. Lift = hit rate / base rate. Recall = share of all bad outcomes that carried the flag in Dec 2023. Lead time = months from 2023-12-29 to the first bad event, for flagged loans that went bad.",
           "- Loans that left the pool with no liquidation code count as clean when the payoff date is on or before the test date (labeled 'clean (inferred)').", "",
           "## Limits", "",
           "- Public asset-level data starts with deals issued from late 2016, so most Dec 2023 loans have 10-year maturities in 2027 or later: only " + f"{int(b.tested.sum()):,}" + " reached their test date by Nov 2026. The all-loan table therefore mostly measures early distress, not the refinance itself.",
-          "- " + f"{int((b.tested & (b.outcome == 'unobserved')).sum()):,}" + " loans whose test date passed are no longer in the latest filing and carry no payoff code; they are excluded as unobserved. Most were probably paid off and dropped, so the bad rate in the test-date-passed table is likely overstated for every flag alike.",
+          "- " + f"{int((b.tested & (b.outcome == 'unobserved')).sum()):,}" + " loans whose test date passed are no longer in the latest filing and carry no payoff code; they are excluded as unobserved. Their deals still file, so most were probably paid off and dropped. Both bounds are shown above. A per-loan check of each loan's last filing would settle it (not done).",
           "",
           "## Flags that did not beat the unflagged base rate", ""] + ([f"- {x}" for x in beat] or ["- none"])
     (ROOT / "outputs/qa/backtest.md").write_text("\n".join(md) + "\n")

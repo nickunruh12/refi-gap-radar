@@ -62,13 +62,13 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - Refi gap: 2,778 flagged, hit rate 9.0% vs 4.2% unflagged (2.1x), recall 61%, median lead 20.6 months.
 - Hidden stress: 297 flagged, 20.9% vs 5.5% (3.8x), recall 15%, lead 20.5 months.
 - Stale value: 9.5% vs 5.2% (1.8x), recall 37%. NOI at risk: 8.4% vs 5.2% (1.6x), recall 45%. Rollover: 7.1% vs 6.0% (1.2x), recall 27%.
-- Loans whose test date has passed (430; 314 observed): refi gap 76% vs 59% unflagged; over-25% band 95% bad vs 59% for no-gap.
+- Loans whose test date has passed: 314, of which 129 observed (185 left the files with no payoff code). Observed only: refi gap 76% bad vs 59% unflagged (1.3x); over-25% band 95% bad vs 59% for no-gap. Other bound (unobserved counted clean): refi gap 41% vs 20% (2.1x). Unobserved loans carried fewer flags (refi gap 27% vs 46%), consistent with payoffs.
 
 ## Needs Nick
 - Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
 - CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.
 - Hurdle percentiles vs medians: pending decision implemented as 10th/90th percentiles.
-- Rollover flag did not beat the unflagged base rate on loans already past their test date (60% vs 69%, only 35 flagged). Reported as is, not tuned.
-- Backtest limit: only 430 Dec 2023 loans reached their test date by Nov 2026 (public data starts with late-2016 deals); 185 of those left the files with no payoff code and are unobserved.
+- Rollover flag did not beat the unflagged base rate on observed loans already past their test date (60% vs 69%, only 35 flagged); it does beat it in the other bound (31% vs 26%). Reported as is, not tuned.
+- Backtest limit: only 314 Dec 2023 loans reached their test date by Nov 2026 (public data starts with late-2016 deals); 185 of those left the files with no payoff code. Both bounds reported. Fetching each loan's last-appearance filing would settle their outcome (not done; optional).
 - Lodging calibrated DY_min 13.4% is above the 6-12% review band (left as calibrated; Trepp lodging DY 12.69%, CRED iQ hotel 22.4%).
 - Flag thresholds the spec left open (my defaults): stale value = implied value 20%+ below securitization appraisal; NOI at risk = DSCR after the largest tenant leaves < 1.0x; hidden stress uses NCF / current whole-loan debt service.
