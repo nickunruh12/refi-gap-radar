@@ -8,7 +8,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 | 2 Engine | PASS | 13 pytest pass (balloon vs loop $0.01, NOMINAL(EFFECT(5%,2),12)=4.9487%, IO 6% = 6.0833%, DSCR/DY/LTV binding cases, break-even within $1, forward hand example, gap sign); hand checks: 3 real loans (office IO, MF amortizing, retail partial IO) match to $0.00; calibration.md written, 1 range flag (LO DY 13.4%) | 2026-12-02 |
 | 3 Backtest | PASS (reported honestly; one flag fails on the tested subset) | outputs/qa/backtest.md | 2026-12-02 |
 | 4 App | PASS (AI not run live: no key) | outputs/qa/stage4_app.md: 34 pytest pass; 7 pages + Home open in AppTest, each < 3 s cached (slowest Screen 1.3 s incl. first run); overrides change results; private path = public engine to $1; no key in repo | 2026-12-02 |
-| 5 Deploy prep | not started | | |
+| 5 Deploy prep | DONE, stopped before publishing | requirements.txt pinned, README.md, .streamlit/config.toml, .gitignore (data/raw, data/interim, .venv, secrets); local git commits; deploy steps under Needs Nick | 2026-12-02 |
 | 6 Deliverable drafts | not started | | |
 
 ## How to rebuild the data (from the project folder)
@@ -68,6 +68,12 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 - Loans whose test date has passed: 314, of which 129 observed (185 left the files with no payoff code). Observed only: refi gap 76% bad vs 59% unflagged (1.3x); over-25% band 95% bad vs 59% for no-gap. Other bound (unobserved counted clean): refi gap 41% vs 20% (2.1x). Unobserved loans carried fewer flags (refi gap 27% vs 46%), consistent with payoffs.
 
 ## Needs Nick
+- Publish (I did not push or deploy). From the project folder:
+  1. Create the empty repo on GitHub: https://github.com/new, owner nickunruh12, name `refi-gap-radar`, Public, no README / .gitignore / license (the folder already has them). Or with the GitHub CLI: `gh repo create nickunruh12/refi-gap-radar --public --source . --remote origin`.
+  2. If you used the website: `git remote add origin https://github.com/nickunruh12/refi-gap-radar.git`
+  3. `git branch -M main && git push -u origin main` (about 25 MB of parquet files; each is under 50 MB).
+  4. Go to https://share.streamlit.io, "Create app", pick the repo, branch `main`, main file `app/Home.py`. Under Advanced settings choose the newest Python offered (3.12 or later; the pins need 3.11+) and paste the secret: `ANTHROPIC_API_KEY = "your-key"`. Deploy.
+  5. Open the app link, check Home and the Screen load, then try one query in the query box.
 - Test AI features: set the key, then try the Screen query box and Private loan extraction. Locally: `export RGR_ANTHROPIC_KEY=...` (not ANTHROPIC_API_KEY), then `.venv/bin/streamlit run app/Home.py`. The stage gate also asks for one extraction run on a public OM from ../OMs.zip logged to outputs/qa/ai_extraction.md and 5 sample queries: not done (no key).
 - Grand Canal gate figure: the $752.4M in CLAUDE.md came from one 31-day month's payment x 12. The build uses the annual 365/360 basis ($766.8M). Confirm you accept the explanation.
 - CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. The app cites the report and shows the conflict.

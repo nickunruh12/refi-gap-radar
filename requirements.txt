@@ -1,0 +1,14 @@
+# App (Streamlit Community Cloud installs these)
+streamlit==1.68.0
+pandas==3.1.2
+numpy==2.5.5
+pyarrow==26.0.1
+plotly==7.2.0
+anthropic==2.16.0
+fpdf2==2.9.0
+openpyxl==3.1.5
+xlrd==2.0.2
+# Data pipeline and tests (scripts/, tests/)
+certifi==2026.11.20
+tabulate==0.10.0
+pytest==9.2.0
