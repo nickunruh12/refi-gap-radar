@@ -150,7 +150,7 @@ def test_query_drops_null_like_text():
 def test_query_unmappable_changes_nothing():
     c = FakeClient([SimpleNamespace(type="text", text="The screen has no sponsor field.")])
     f, msg = ai.query_to_filters("loans by Blackstone", ASOF, client=c)
-    assert f is None and "nothing changed" in msg
+    assert f is None and "nothing changed" in msg.lower()
 
 
 def test_extract_parses_json_and_handles_refusal():

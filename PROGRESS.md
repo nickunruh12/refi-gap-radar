@@ -26,7 +26,7 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 
 ## Stage 1 numbers
 - 364 trust filings, 27,538 loan rows, 15,461 active rows, $284.7bn trust balance (equal to the 12/2 pull once its 8 duplicate depositor filings are removed).
-- 12,379 unique loans after pari passu collapse: 8,394 ranked ($261.0bn whole-loan), 831 distressed ($34.8bn), 16 insufficient data, 3,138 excluded (1,941 full defeasance, 793 co-op, 404 SE).
+- 12,379 unique loans after pari passu collapse: 8,351 ranked ($260.1bn whole-loan), 831 distressed, 58 insufficient data (zero or blank NOI everywhere), 3,139 excluded. (Before the 2026-12-03 spot-check fixes: 8,394 ranked, 16 insufficient.)
 - 1,268 pari passu / companion-note groups; whole balance identical across rows and >= public pieces in all.
 - Blank property type 0.12% of in-scope balance (backfilled from the deal's first filing, the Dec 2023 filing, the loan's other properties, or another piece).
 - Dec 2023 snapshot: 247 filings, 9,583 loans (6,896 ranked, 537 distressed).
@@ -58,8 +58,8 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 
 ## Stage 2 numbers
 - Calibration window 2025-12-01 to 2026-12-01: 903 loans. Hurdles (P10 DSCR / P10 DY / P90 LTV): ALL 1.25x / 8.1% / 70.6%; MF 1.22x / 7.7% / 73.0%; RT 1.30x / 9.4% / 69.5%; OF 1.42x / 11.1% / 66.0%; LO 1.49x / 13.4% / 67.6%; MU 1.25x / 7.9% / 71.9%; IN 1.30x / 9.4% / 67.6%; SS 1.28x / 8.5% / 69.6%; MH 1.30x / 8.3% / 68.0%. Spreads 211-318 bp; caps 5.7%-9.1%.
-- Base case (forward curve, like-for-like): 4,043 of 8,394 ranked loans have a gap > 0; $35.7bn total gap on $145.6bn of balloons. Bands: no gap 4,345; 0-10% 1,396; 10-25% 1,464; over 25% 1,183; 6 fully amortize.
-- Flags on ranked loans (2026-12-03 cutoffs): refi gap 4,043; NOI at risk 2,559; stale value 2,094; hidden stress 455; rollover 1,773 (context only).
+- Base case (forward curve, like-for-like): 3,955 of 8,351 ranked loans have a gap > 0; $33.5bn total gap on $143.0bn of balloons; 968 gap loans test by 2028-12-31 ($9.6bn). Bands: no gap 4,390; 0-10% 1,397; 10-25% 1,467; over 25% 1,091. Median hurdles: 5,615 gap loans, $53.4bn.
+- Flags on ranked loans (after spot-check fixes): refi gap 3,955; NOI at risk 2,541; stale value 1,992; hidden stress 390 (was 455); rollover 1,774 (context only).
 
 ## Nick's decisions applied 2026-12-03
 1. Hurdles stay at P10 DSCR / DY and P90 LTV. Toggle "Typical lender (median hurdles)" added on Screen (sidebar) and Loan detail (rgr/refi.py `hurdle_basis`, app/ui.py `hurdle_basis()`). With medians: 5,701 ranked loans with a gap (68%), $55.8bn (outputs/qa/base_case.md).
@@ -76,15 +76,23 @@ Snapshot date: 2026-12-01 (latest Schedule AL EX-102 per CMBS trust, EDGAR 2026 
 
 Decision I made (for Nick to confirm): a loan paid off more than 31 days after its test date counts as bad (matured unpaid until then), consistent with "matured and still outstanding". 18 loans affected; counted clean instead, the refi-gap lift on matured loans would be 2.11x instead of 1.78x.
 
-## Stage 3 numbers (re-run 2026-12-03; flagged as of Dec 2023, outcomes tracked through Nov 2026; 6,851 observed loans, 6.3% bad)
-- Hidden stress: 307 flagged, 20.2% vs 5.6% (3.6x), recall 14.4%.
-- Refi gap: 2,852 flagged, 9.0% vs 4.4% (2.1x), recall 59.5%.
-- Stale value: 10.4% vs 4.7% (2.2x), recall 45.6%. NOI at risk: 8.2% vs 5.3% (1.6x), recall 43.5%.
-- Rollover (context): 6.8% vs 6.1% (1.1x) all observed; 31.3% vs 35.4% (0.88x) on matured loans.
-- Matured by Nov 2026: 314 loans, 307 resolved (34.5% bad). Refi gap 48.6% vs 27.2% (1.78x), recall 48.1%; hidden stress 63.6% vs 33.4% (1.9x); stale value 1.68x; NOI at risk 1.56x. Over-25% band 64.7% bad vs 27.2% no gap. Bounds for the 7 unknown: refi gap lift 1.74x-1.78x.
+## Spot-check fixes applied 2026-12-03 (Nick's live-app check)
+1. Zero vs missing. Filers write 0.00 for figures they did not report (Energy Centre, Benchmark 2026-V21: NOI, NCF, DSCR, debt service and occupancy all 0.00 in the filing). rgr/normalize.py `zero_is_missing` now reads exactly 0 as missing for NOI, NCF, revenue (recent and securitization), values, DSCRs, occupancy, NRA and units; negative NOI is kept. Debt service and scheduled P&I already treated 0 as not reported. Effect: 42 ranked loans moved to insufficient data (16 -> 58); 5 more pari passu loans now use a real NOI from another piece (the representative row used to be one reporting 0). Of the 455 hidden-stress loans, 51 had "grown from unknown date": 42 are now insufficient data, the rest use real figures. Calibration lost one loan (Energy Centre, 903 -> 902); hurdles moved by less than 0.1 point.
+2. Annualization. The audit (outputs/qa/annualization_audit.md, scripts/qa_annualization.py) showed the debt-service snap is right for most rows (income read as annual sits at 1.09x underwriting, annualized it would be 2.07x) but wrong for 232 short-period rows where filers put annual debt service next to six months of income (income 0.61x underwriting read as annual, 1.02x annualized). Rule now: debt service and income get separate factors; income snaps to annual only if debt service snaps AND income (revenue, else NOI) read as annual is closer to the securitization figure. 109 ranked loans changed basis; 14 left hidden stress (Orange City now 1.04x). Shoppes at Dadeland stays annual on the evidence (revenue 0.81x underwriting read as annual vs 1.64x annualized) and stays in hidden stress at 0.94x. Stage 1 debt-service gate improved (5th-95th pct 0.997-1.009).
+3. Galleria 57 and University Square: kept. Revenue falls across the Dec 2023 and latest filings in line with occupancy. Galleria's single-quarter opex is about $0.9M above its 2023 run rate, but at that run rate DSCR is still about 0.57x. Detail in the audit file.
+4. Tables show blank cells instead of "None" (app/ui.py `blank`, used by every table); the query box shows the model's explanation once, or one fixed sentence (rgr/ai.py `unmapped_message`).
+Hidden stress on ranked loans: 455 -> 390 (42 to insufficient data, 14 by annualization, the rest now on real NOI from another piece or the securitization figure; none entered).
+
+## Stage 3 numbers (re-run 2026-12-03 after spot-check fixes; flagged as of Dec 2023, outcomes tracked through Nov 2026; 6,811 observed loans, 6.3% bad)
+- Hidden stress: 244 flagged, 22.5% vs 5.6% (4.0x), recall 12.9%.
+- Refi gap: 2,767 flagged, 9.0% vs 4.4% (2.08x), recall 58.7%.
+- Stale value: 10.3% vs 4.8% (2.16x), recall 43.4%. NOI at risk: 8.2% vs 5.3% (1.55x), recall 43.4%.
+- Rollover (context): 6.8% vs 6.1% (1.11x) all observed; 31.3% vs 35.4% (0.88x) on matured loans.
+- Matured by Nov 2026: 314 loans, 307 resolved (34.5% bad). Refi gap 48.1% vs 27.6% (1.74x), recall 47.2%; hidden stress 70.0% vs 33.3% (2.1x, 10 loans); stale value 1.6x; NOI at risk 1.52x. Over-25% band 66.7% bad vs 27.6% no gap. Bounds for the 7 unknown: refi gap lift 1.70x-1.75x. Late-payoff sensitivity: counted clean, refi-gap lift 2.04x.
 
 ## Needs Nick
-- Confirm the late-payoff rule above (payoff > 31 days after the test date = bad).
+- Confirm the late-payoff rule above (payoff > 31 days after the test date = bad); after the spot-check fixes the sensitivity is 1.74x vs 2.04x.
+- Shoppes at Dadeland: the evidence says its six-month dates hold annual figures, so it stays in hidden stress (0.94x). Check the servicer report if you show it in the demo.
 - Lodging DY review band 9-16% is my choice around the two cited figures; change it in scripts/qa_stage2.py TYPE_RANGES if you want a different band.
 - Read the deliverable drafts in your own voice (your voice files sit outside this folder, so I did not read them). The proposal's cost example (200 documents and 2,000 queries a month, about $40) is my illustration; adjust the volumes.
 - Year built conflict in the test OM (1900 on p6, 1885 on p27) has no field in the extraction schema; add one if you want it.

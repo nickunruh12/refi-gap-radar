@@ -100,4 +100,27 @@ def table(df):
     return t.rename(columns=TABLE_COLS)
 
 
-__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "calibration", "footer", "header", "hurdle_basis", "m", "p", "results", "table", "zip_map"]
+pd.set_option("styler.render.max_elements", 5_000_000)
+
+
+def blank(df):
+    """Missing values show as blank cells instead of 'None'. Dates as YYYY-MM-DD; whole-number columns without decimals."""
+    df = df.copy()
+    fmt = {}
+    for c in df.columns:
+        col = df[c]
+        if pd.api.types.is_datetime64_any_dtype(col):
+            df[c] = col.dt.strftime("%Y-%m-%d").fillna("")
+        elif pd.api.types.is_float_dtype(col):
+            whole = (col.dropna() % 1 == 0).all()
+            fmt[c] = "{:,.0f}" if whole else "{:,.2f}"
+        elif col.dtype == object:
+            df[c] = col.where(col.notna(), "")
+    return df.style.format(fmt, na_rep="")
+
+
+def dataframe(df, **kw):
+    return st.dataframe(blank(df), **kw)
+
+
+__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "calibration", "dataframe", "footer", "header", "hurdle_basis", "m", "p", "results", "table", "zip_map"]

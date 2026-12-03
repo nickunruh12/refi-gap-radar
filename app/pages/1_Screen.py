@@ -63,7 +63,7 @@ with tab_r:
     chips = " | ".join(f"{n}: {int(view[k].sum()):,}" for k, n in ui.FLAG_NAMES.items())
     st.caption("Flag counts in view: " + chips + ". Flags are separate signals, not a combined score."
                + (" Sized with median hurdles (typical lender)." if basis == "median" else " Sized at the lender's limit (P10 DSCR / debt yield, P90 LTV)."))
-    st.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
+    ui.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
     st.download_button("Download CSV", to_csv(view.drop(columns=["group"], errors="ignore")), "refi_gap_screen.csv", "text/csv")
     pick = st.selectbox("Open loan detail", view.loan_id.head(500), format_func=lambda i: f"{view.set_index('loan_id').name.get(i)} ({i})",
                         index=None, placeholder="Choose a loan from the current view (top 500)")
@@ -74,9 +74,9 @@ with tab_d:
     d = apply_filters(r[r.bucket == "distressed"], f)
     st.caption("Already in trouble (payment status 1-6, open special servicing, modified, or matured / past ARD unpaid). Shown separately, not ranked.")
     t = ui.table(d); t.insert(4, "Why distressed", d.bucket_reason.values)
-    st.dataframe(t, hide_index=True, width="stretch")
+    ui.dataframe(t, hide_index=True, width="stretch")
 with tab_i:
     i = r[r.bucket == "insufficient data"]
     st.caption("No NOI reported at securitization or recently: the refi test cannot run.")
-    st.dataframe(i[["name", "city", "state", "ptype", "whole_bal", "deals", "bucket_reason"]], hide_index=True, width="stretch")
+    ui.dataframe(i[["name", "city", "state", "ptype", "whole_bal", "deals", "bucket_reason"]], hide_index=True, width="stretch")
 ui.footer()

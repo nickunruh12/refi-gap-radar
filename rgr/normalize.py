@@ -34,7 +34,29 @@ def months_between(a, b):
     return (b.dt.year - a.dt.year) * 12 + (b.dt.month - a.dt.month)
 
 
+# Filers write 0 where a figure is not reported (seen: Energy Centre, Benchmark 2026-V21, NOI / NCF / DSCR /
+# occupancy all 0.00). Exactly 0 is read as missing; negative NOI / NCF is real and kept.
+ZERO_IS_MISSING = ["sum_mostRecentNetOperatingIncomeAmount", "sum_mostRecentNetCashFlowAmount", "sum_mostRecentRevenueAmount",
+                   "sum_netOperatingIncomeSecuritizationAmount", "sum_netCashFlowFlowSecuritizationAmount",
+                   "sum_revenueSecuritizationAmount", "sum_valuationSecuritizationAmount", "sum_mostRecentValuationAmount",
+                   "p_debtServiceCoverageNetOperatingIncomeSecuritizationPercentage",
+                   "p_debtServiceCoverageNetCashFlowSecuritizationPercentage",
+                   "p_mostRecentDebtServiceCoverageNetOperatingIncomePercentage",
+                   "p_mostRecentDebtServiceCoverageNetCashFlowpercentage", "p_mostRecentPhysicalOccupancyPercentage",
+                   "sum_netRentableSquareFeetNumber", "sum_unitsBedsRoomsNumber"]
+
+
+def zero_is_missing(L, cols=ZERO_IS_MISSING):
+    L = L.copy()
+    for c in cols:
+        if c in L:
+            v = num(L[c])
+            L[c] = v.where(v != 0)
+    return L
+
+
 def map_fields(L):
+    L = zero_is_missing(L)
     d = pd.DataFrame(index=L.index)
     d["deal"] = L.deal; d["cik"] = L.cik; d["accession"] = L.accession; d["filing_date"] = L.filing_date
     d["asset"] = L.assetNumber.astype(str)
@@ -89,9 +111,17 @@ def map_fields(L):
     return d
 
 
+def log_gap(x):
+    return np.log(x).abs()
+
+
 def annualize(d):
-    """Annualize partial-year financials by period months (2.5-24), then snap the factor to 1 when the reported
-    debt service reconciles better to the actual payment x 12 (some filers report annual figures with partial dates)."""
+    """Annualize partial-year financials by period months (2.5-24). Some filers report annual figures with partial
+    dates, so each part can snap to a factor of 1 (outputs/qa/annualization_audit.md):
+    - debt service snaps when it reconciles better to the actual payment x 12;
+    - income (NOI, NCF, revenue) snaps only when debt service snaps AND reported income read as annual is closer to
+      the securitization figure than the annualized reading (revenue when both revenues are reported, else NOI).
+      With no securitization income to compare, income is annualized by period."""
     mo = ((d.fin_end - d.fin_start).dt.days + 1) / 30.4375
     date_fac = (12 / mo).where((mo >= 2.5) & (mo <= 24), 1.0)
     d["fin_months"] = mo.round(1)
@@ -100,12 +130,23 @@ def annualize(d):
     r_one = d.ds_raw / piece_ds
     is_piece = d.structure.isin(PIECE_CODES)
     use_one = (~is_piece & ((r_one - 1).abs() < (r_date - 1).abs())) | (is_piece & (r_date < 0.98) & (r_one >= 0.98))
-    fac = np.where(use_one & d.ds_raw.notna(), 1.0, date_fac)
-    d["ann_factor"] = fac
-    d["ann_method"] = np.where(d.ds_raw.isna(), "annualized by financials period (no debt service to reconcile)",
-                               np.where(use_one, "reported period already annual (reconciled to payment)", "annualized by financials period"))
-    for c in ["noi", "ncf", "rev", "ds"]:
-        d[f"{c}_ann"] = d[f"{c}_raw"] * fac
+    ds_one = use_one & d.ds_raw.notna()
+    rev_ok = (d.rev_raw > 0) & (d.rev_sec > 0)
+    inc = d.rev_raw.where(rev_ok, d.noi_raw).where(lambda x: x > 0)
+    inc_sec = d.rev_sec.where(rev_ok, d.noi_sec).where(lambda x: x > 0)
+    inc_one = log_gap(inc / inc_sec) < log_gap(inc * date_fac / inc_sec)   # False when either side is missing
+    snap = ds_one & inc_one
+    d["ann_factor"] = np.where(snap, 1.0, date_fac)
+    d["ds_factor"] = np.where(ds_one, 1.0, date_fac)
+    d["ann_method"] = np.select(
+        [d.ds_raw.isna(), snap, ds_one],
+        ["annualized by financials period (no debt service to reconcile)",
+         "reported period already annual (debt service and income both reconcile)",
+         "income annualized by financials period; debt service reported annual (reconciled to payment)"],
+        "annualized by financials period")
+    for c in ["noi", "ncf", "rev"]:
+        d[f"{c}_ann"] = d[f"{c}_raw"] * d.ann_factor
+    d["ds_ann"] = d.ds_raw * d.ds_factor
     return d
 
 
@@ -208,7 +249,7 @@ def reconcile_groups(d):
     has = multi & d.group.isin(best.index)
     chosen = d.loc[has, "group"]
     d.loc[has, "whole_bal"] = np.maximum(chosen.map(best.implied_whole_bal), d.loc[has, "public_piece_sum"])
-    for c in ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "dscr_recent_noi", "dscr_recent_ncf"]:
+    for c in ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "ann_factor", "ds_factor", "dscr_recent_noi", "dscr_recent_ncf"]:
         d.loc[has, c] = chosen.map(best[c]).values
     d.loc[has, "whole_bal_method"] = ("pari passu: whole loan = piece balance x (whole debt service / piece debt service), from "
                                       + chosen.map(best.deal).astype(str) + "; smallest view covering the public pieces")

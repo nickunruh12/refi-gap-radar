@@ -98,7 +98,7 @@ cands = [dict(c, amount=num(c.get("amount")), months_covered=num(c.get("months_c
 cands = sorted([c for c in cands if c["amount"]], key=lambda c: rank.get(c["kind"], 9))
 noi_default, noi_note, needs_accept = None, "manual entry", False
 if cands:
-    st.dataframe(pd.DataFrame(cands), hide_index=True, width="stretch")
+    ui.dataframe(pd.DataFrame(cands), hide_index=True, width="stretch")
     pick = st.selectbox("NOI source (precedence: T-12 actual > OM trailing actual > OM pro forma > manual)", range(len(cands)),
                         format_func=lambda i: f"{cands[i]['kind']}: ${cands[i]['amount']:,.0f} ({cands[i].get('months_covered') or '?'} months)")
     c = cands[pick]
@@ -155,7 +155,7 @@ if x:
     c.metric("Refi gap", ui.m(x["gap"]), ui.p(x["gap_pct"]) + " of payoff", delta_color="off")
     e.metric("Binding test", x["binding"])
     st.caption(x["be_note"] + f"; break-even all-in rate {ui.p(x['be_rate'], 2)}.")
-    st.dataframe(pd.DataFrame(export.loan_rows(x), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
+    ui.dataframe(pd.DataFrame(export.loan_rows(x), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
     t = tenants.dropna(subset=["name"])
     if len(t) and t.annual_rent.notna().any() and x.get("rev_ann"):
         big = t.sort_values("annual_rent", ascending=False).iloc[0]
@@ -169,6 +169,6 @@ if x:
     bm = cohort.benchmark(r[r.bucket == "ranked"], x)
     st.markdown(f"Peers: **{bm['n']} loans** ({bm['level']}). Median peer gap {ui.p(bm['median_gap_pct'])}; "
                 f"{ui.p(bm['share_with_gap'], 0)} of peers have a gap; this loan's gap is above {ui.p(bm['loan_percentile'], 0)} of peers.")
-    st.dataframe(ui.table(bm["peers"].sort_values("gap_pct", ascending=False)), hide_index=True, width="stretch", height=300)
+    ui.dataframe(ui.table(bm["peers"].sort_values("gap_pct", ascending=False)), hide_index=True, width="stretch", height=300)
     st.download_button("Download one-page PDF", export.loan_pdf(x, ui.ASOF), "refi_gap_private.pdf", "application/pdf")
 ui.footer()

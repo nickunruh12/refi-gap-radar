@@ -1,6 +1,7 @@
 """Stage 4 gate: every page opens without exceptions, shows the as-of date and disclaimer, and renders in < 3 s cached."""
 import time
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -40,8 +41,9 @@ def test_screen_defaults_show_everything():
     at = _app().run()
     at.switch_page("pages/1_Screen.py").run()
     loans = [mt.value for mt in at.metric if mt.label == "Loans"]
-    assert loans == ["8,394"]
-    assert len(at.dataframe[1].value) == 831  # distressed tab
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    assert loans == [f"{(r.bucket == 'ranked').sum():,}"]
+    assert len(at.dataframe[1].value) == (r.bucket == "distressed").sum()  # distressed tab
 
 
 def _metric(at, label):

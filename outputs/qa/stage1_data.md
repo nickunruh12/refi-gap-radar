@@ -12,10 +12,10 @@ Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-
 | Pari passu: whole balance identical across each group's rows | PASS | 1,268 groups, 4,350 rows |
 | Pari passu: whole balance >= sum of public pieces | PASS | all groups |
 | Grand Canal Shoppes whole balance $766.8M +/- 1% (full year on 365/360; accepted by Nick 2026-12-03) | PASS | Grand Canal Shoppes: whole $766.8M, NOI $86.6M, 20 pieces |
-| Aventura Mall: one consistent whole-loan view | PASS | Aventura Mall: whole $880.0M, NOI $92.5M, 19 pieces in 13 deals, view from Benchmark 2018-B7 Mortgage Trust |
-| MGM Grand: one consistent whole-loan view | PASS | MGM Grand: whole $2,842.3M, NOI $556.6M, 16 pieces in 15 deals, view from BBCMS Mortgage Trust 2021-C10 |
+| Aventura Mall: one consistent whole-loan view | PASS | Aventura Mall: whole $880.0M, NOI $186.7M, 19 pieces in 13 deals, view from Benchmark 2018-B7 Mortgage Trust |
+| MGM Grand: one consistent whole-loan view | PASS | MGM Grand: whole $2,842.3M, NOI $557.0M, 16 pieces in 15 deals, view from BBCMS Mortgage Trust 2021-C10 |
 | WL reported vs payment-implied debt service, 5th-95th pct within 0.97-1.03 | PASS | 5th 0.9973, 95th 1.0090, median 1.0000, N 7,936 |
-| Blank property type < 3% of in-scope balance | PASS | 0.12% of in-scope whole-loan balance; sources: {'reported': 8800, 'backfilled from first filing (same deal, asset)': 360, 'backfilled from 2023 filing (same deal, asset)': 64, 'from another piece of the same pari passu loan': 16, 'missing': 1} |
+| Blank property type < 3% of in-scope balance | PASS | 0.12% of in-scope whole-loan balance; sources: {'reported': 8799, 'backfilled from first filing (same deal, asset)': 360, 'backfilled from 2023 filing (same deal, asset)': 64, 'from another piece of the same pari passu loan': 16, 'missing': 1} |
 | Every in-scope loan has a test date | PASS | 0 missing |
 | Every in-scope loan has a balloon or a named reason | PASS | 0 missing |
 
@@ -24,13 +24,13 @@ Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-
 | bucket            |   loans |   whole_bal_bn |   public_bal_bn |
 |:------------------|--------:|---------------:|----------------:|
 | distressed        |     831 |           34.8 |            27.1 |
-| excluded          |    3138 |           70.7 |            55.1 |
-| insufficient data |      16 |            0.6 |             0.6 |
-| ranked            |    8394 |          261   |           201.8 |
+| excluded          |    3139 |           70.8 |            55.2 |
+| insufficient data |      58 |            1.6 |             1.6 |
+| ranked            |    8351 |          260.1 |           200.8 |
 
-Excluded by reason: {'full defeasance (X)': 1941, 'co-op (CH)': 793, 'defeased Treasury collateral (SE)': 404}
+Excluded by reason: {'full defeasance (X)': 1941, 'co-op (CH)': 794, 'defeased Treasury collateral (SE)': 404}
 
-Ranked by type: {'RT': 2148, 'MF': 1469, 'OF': 1309, 'SS': 976, 'LO': 815, 'MU': 616, 'IN': 594, 'MH': 259, 'OT': 109, 'WH': 87, 'HC': 8, 'ZZ': 4}
+Ranked by type: {'RT': 2145, 'MF': 1458, 'OF': 1305, 'SS': 966, 'LO': 812, 'MU': 613, 'IN': 590, 'MH': 256, 'OT': 107, 'WH': 87, 'HC': 8, 'ZZ': 4}
 
 ## Explanations
 
@@ -42,15 +42,13 @@ Ranked by type: {'RT': 2148, 'MF': 1469, 'OF': 1309, 'SS': 976, 'LO': 815, 'MU':
 |:---------------------------------------------|:-----------------------------------------------------|:-------------------------------------|-----------------:|-----------------:|
 | FRESNO|2025-09-08|2030-09-06|0.0635          | Wells Fargo Commercial Mortgage Trust 2025-5C6       | Landing At Fancher Creek Apartments  |      4.6e+07     |      3.67857e+06 |
 | LAS VEGAS|2019-10-30|2029-11-01|0.03391      | Wells Fargo Commercial Mortgage Trust 2020-C56       | SOLITUDE AT CENTENNIAL               |      3.55e+07    |      3.41218e+06 |
-| JERSEY CITY|2019-10-25|2029-11-01|0.0462     | Benchmark 2019-B14 Mortgage Trust                    | 92-96 Highland Avenue                |      3.12227e+07 |    nan           |
-| JERSEY CITY|2019-10-25|2029-11-01|0.0462     | Benchmark 2019-B14 Mortgage Trust                    | 3143-3149 Kennedy Boulevard          |      3.0307e+07  |    nan           |
 | CHARLOTTE|2019-12-06|2030-01-01|0.03455      | BANK 2020-BNK25                                      | SPRINGHILL SUITES - CHARLOTTE UPTOWN |      2.95e+07    |      4.18733e+06 |
 | FRESNO|2025-09-08|2030-09-06|0.0635          | BBCMS Mortgage Trust 2025-5C38                       | ASCENT TOWNHOMES                     |      2.6e+07     |      2.18766e+06 |
-| CHARLOTTE|2019-12-06|2030-01-01|0.03455      | BANK 2020-BNK26                                      | EMBASSY SUITES - CHARLOTTE           |      2.55e+07    |      2.82422e+06 |
+| CHARLOTTE|2019-12-06|2030-01-01|0.03455      | BANK 2020-BNK26                                      | EMBASSY SUITES - CHARLOTTE           |      2.55e+07    |      2.82615e+06 |
 | LAS VEGAS|2019-10-30|2029-11-01|0.03391      | CSAIL 2019-C18 Commercial Mortgage Trust             | The Sunstone Apartments              |      2.35e+07    |      2.27766e+06 |
 | BROOKLYN|2021-10-28|2031-11-01|0.03662       | BBCMS Mortgage Trust 2022-C14                        | 26 Quincy Street                     |      2.32e+07    |    nan           |
 | DALLAS|2017-06-30|2027-07-01|0.0416          | CITIGROUP COMMERCIAL MORTGAGE TRUST 2017-B1          | THE DORAL                            |      2.25225e+07 |      1.98302e+06 |
-| BROOKLYN|2021-10-28|2031-11-01|0.03662       | BBCMS Mortgage Trust 2021-C12                        | 445 Vanderbilt                       |      2.2e+07     |      1.49992e+06 |
+| BROOKLYN|2021-10-28|2031-11-01|0.03662       | BBCMS Mortgage Trust 2021-C12                        | 445 Vanderbilt                       |      2.2e+07     |      1.50095e+06 |
 | ONTARIO|2017-02-10|2027-02-11|0.0499         | BANK 2017-BNK4                                       | EMPIRE TOWER I                       |      2.08792e+07 |      3.71234e+06 |
 | AUSTIN|2023-08-16|2033-09-06|0.07419         | BBCMS Mortgage Trust 2023-C21                        | Residence Inn Austin Northwest       |      2.085e+07   |      2.10953e+06 |
 | AUSTIN|2023-08-16|2033-09-06|0.07419         | BBCMS Mortgage Trust 2023-C22                        | TownePlace Suites Austin Northwest   |      1.9075e+07  |      1.52676e+06 |
@@ -64,7 +62,7 @@ Ranked by type: {'RT': 2148, 'MF': 1469, 'OF': 1309, 'SS': 976, 'LO': 815, 'MU':
 | ONTARIO|2017-02-10|2027-02-11|0.0499         | Wells Fargo Commercial Mortgage Trust 2017-RB1       | EMPIRE TOWER II                      |      8.96064e+06 |      1.00083e+06 |
 | OAKLAND|2020-02-05|2030-02-06|0.0331         | Wells Fargo Commercial Mortgage Trust 2020-C56       | EXCHANGE STUDIOS                     |      8.5e+06     | 656776           |
 | FLORENCE|2019-11-22|2029-12-06|0.04369       | BBCMS Mortgage Trust 2022-C14                        | Comfort Suites - Florence            |      6.19925e+06 |    nan           |
-| OAKLAND|2020-02-05|2030-02-06|0.0331         | CSAIL 2020-C19 Commercial Mortgage Trust             | 1080 Lofts                           |      5.4e+06     | 379545           |
+| OAKLAND|2020-02-05|2030-02-06|0.0331         | CSAIL 2020-C19 Commercial Mortgage Trust             | 1080 Lofts                           |      5.4e+06     | 379805           |
 | ALAMOGORDO|2020-03-02|2030-04-01|0.0418      | GS Mortgage Securities Trust 2020-GSA2               | Hampton Inn Alamogordo               |      4.5778e+06  |      1.79655e+06 |
 | ALAMOGORDO|2020-03-02|2030-04-01|0.0418      | BBCMS Mortgage Trust 2021-C11                        | HOLIDAY INN EXPRESS ALAMOGORDO       |      4.5778e+06  |      1.24157e+06 |
 | FLORENCE|2019-11-22|2029-12-06|0.04369       | UBS Commercial Mortgage Trust 2019-C18               | DAYS INN BY WYNDHAM - FLORENCE       |      3.88486e+06 | 641490           |
@@ -74,5 +72,7 @@ Ranked by type: {'RT': 2148, 'MF': 1469, 'OF': 1309, 'SS': 976, 'LO': 815, 'MU':
 | SAN BERNARDINO|2016-10-11|2026-11-06|0.04269 | Wells Fargo Commercial Mortgage Trust 2016-C37       | MOUNTAIN GATE                        |      2.28541e+06 | 459845           |
 | MANSFIELD|2022-03-24|2032-04-06|0.0528       | Citigroup Commercial Mortgage Trust 2022-GC48        | CVS Ashland Road                     |      1.88975e+06 | 180536           |
 | JERSEY CITY|2019-10-25|2029-11-01|0.0462     | JPMDB Commercial Mortgage Securities Trust 2019-COR6 | Jersey City Group 2                  |      3.22177e+07 |    nan           |
+| JERSEY CITY|2019-10-25|2029-11-01|0.0462     | Benchmark 2019-B14 Mortgage Trust                    | 92-96 Highland Avenue                |      3.12227e+07 |    nan           |
+| JERSEY CITY|2019-10-25|2029-11-01|0.0462     | Benchmark 2019-B14 Mortgage Trust                    | 3143-3149 Kennedy Boulevard          |      3.0307e+07  |    nan           |
 
-Rate type (in scope): {'fixed': 9146, 'floating': 95}; ARD loans: 190; NOI source: {'reported': 7702, 'estimated': 1514, 'not found': 25}
+Rate type (in scope): {'fixed': 9145, 'floating': 95}; ARD loans: 190; NOI source: {'reported': 7707, 'estimated': 1464, 'not found': 69}

@@ -85,10 +85,10 @@ if structure != "like-for-like" or amort != refi.AMORT_CHOICES[0] or changed or 
     comp = pd.DataFrame({"": ["All-in rate", "Max new loan", "Refi gap", "Gap %", "Binding test"],
                          "Default": [ui.p(default_res.all_in, 2), ui.m(default_res.max_loan), ui.m(default_res.gap), ui.p(default_res.gap_pct), default_res.binding],
                          "Your choice": [ui.p(cur.all_in, 2), ui.m(cur.max_loan), ui.m(cur.gap), ui.p(cur.gap_pct), cur.binding]})
-    st.dataframe(comp, hide_index=True)
+    ui.dataframe(comp, hide_index=True)
 
 st.subheader("Step by step")
-st.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
+ui.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
 st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.rate, 3)}, "
            f"{'interest-only to the test date' if x.io_full else f'IO {x.io_term:.0f} months, amortization {x.amort_term:.0f} months'}; "
            f"{x.months_to_test:.0f} months from the {x.report_end:%Y-%m-%d} report to the {x.test_basis} on {x.test_date:%Y-%m-%d}. "
@@ -97,7 +97,7 @@ st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.r
 st.subheader("Scenarios")
 cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": 0.005}, hurdle_basis=basis).iloc[0]
 cap_dn = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "cap_shift": -0.005}, hurdle_basis=basis).iloc[0]
-st.dataframe(pd.DataFrame({
+ui.dataframe(pd.DataFrame({
     "Scenario": ["Forward base", "Rate +100 bp", "Rate -100 bp", "Today's rates (reference)", "Cap rate +50 bp", "Cap rate -50 bp"],
     "All-in rate": [ui.p(cur.all_in, 2), ui.p(cur.all_in + 0.01, 2), ui.p(cur.all_in - 0.01, 2), ui.p(cur.today_rate, 2), ui.p(cur.all_in, 2), ui.p(cur.all_in, 2)],
     "Cap rate": [ui.p(cur.cap, 2)] * 4 + [ui.p(cap_up.cap, 2), ui.p(cap_dn.cap, 2)],

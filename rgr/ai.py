@@ -182,10 +182,20 @@ def query_to_filters(text, asof, client=None):
         return None, "The model declined this request. No filters changed."
     use = next((b for b in resp.content if b.type == "tool_use" and b.name == "set_filters"), None)
     if use is None:
-        reply = " ".join(b.text for b in resp.content if b.type == "text").strip()
-        return None, f"Could not map that to the screen's filters; nothing changed. {reply}".strip()
+        return None, unmapped_message(" ".join(b.text for b in resp.content if b.type == "text"))
     f = {k: v for k, v in ((k, _clean(v)) for k, v in dict(use.input).items()) if k in FILTER_KEYS and v not in (None, "", [])}
     return f, "ok"
+
+
+UNMAPPED = "Could not map that to the screen's filters; nothing changed."
+
+
+def unmapped_message(reply):
+    """The model's own explanation if it gave one (it usually already says nothing changed), else the fixed sentence."""
+    reply = reply.strip()
+    if not reply:
+        return UNMAPPED
+    return reply if "nothing changed" in reply.lower() else f"{reply} Nothing changed."
 
 
 def _clean(v):

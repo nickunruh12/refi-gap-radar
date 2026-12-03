@@ -13,7 +13,7 @@ st.markdown("""
 
 **Balloon.** Current balance run forward through remaining IO, then level amortization, to the test date: B_p = B((1+i)^N - (1+i)^p)/((1+i)^N - 1).
 
-**NOI and NCF.** Most recent reported figures, annualized by period months. If the latest financials end more than 12 months before the snapshot, NOI is grown at the median same-store growth measured in the filings (type x CBSA, else type x state, else type), labeled "estimated".
+**NOI and NCF.** Most recent reported figures, annualized by period months. A figure reported as exactly 0 is read as not reported (filers write 0 for blanks); a loan with no nonzero NOI goes to the insufficient-data tab. Some filers report annual figures with partial-period dates: debt service is read as annual when it matches the payment x 12, and income only when, in addition, income read as annual is closer to the securitization figure than income annualized by the period (outputs/qa/annualization_audit.md). Each loan page names the reading used. If the latest financials end more than 12 months before the snapshot, NOI is grown at the median same-store growth measured in the filings (type x CBSA, else type x state, else type), labeled "estimated".
 
 **Rates.** Fixed: forward Treasury for the new term starting at the test date, from the FRED curve of 2026-12-01 (yields converted from semiannual bond-equivalent to monthly-pay). Floating: average of the A.CRE SOFR forward curve (2026-12-02, smoothed with a 6-month moving average) over the new term. Plus a spread from a fixed table (property type x structure). Forward rates are market-implied, not forecasts.
 
@@ -26,7 +26,7 @@ st.markdown("""
 **LTV cross-check.** The calibrated maximum LTV is used. CBRE's Q3 2026 commercial LTV of 64.3% (CBRE press release, 2026-11-09) is shown as a cross-check only: CBRE reports an average LTV of loans it closed, while the calibrated figure is a maximum (90th percentile), so ours should sit above it.
 """)
 st.subheader("Flag cutoffs (overridable in Loan detail, under Overrides)")
-st.dataframe(pd.DataFrame({"Cutoff": [CUTOFF_LABELS[k] for k in CUTOFFS],
+ui.dataframe(pd.DataFrame({"Cutoff": [CUTOFF_LABELS[k] for k in CUTOFFS],
                            "Default": [f"{v:.2f}x" if "dscr" in k else f"{v:.0%}" for k, v in CUTOFFS.items()]}), hide_index=True)
 st.caption("Set by Nick Unruh, 2026-12-03. Hidden stress uses NCF over current whole-loan debt service. NOI at risk applies the largest tenant's SF share of NRA to gross revenue, before downtime, TI and LC. "
            "Rollover (top-3 tenant expiring in the 24 months before the test date) is shown as context on the Tenant rollover screen, not as a flag: it did not predict outcomes in the backtest.")
@@ -35,7 +35,7 @@ cal = ui.calibration().copy()
 show = cal[["ctype", "n", "dscr_min", "dy_min", "ltv_max", "dscr_median", "dy_median", "ltv_median", "spread", "cap", "source"]].copy()
 for c in ["dy_min", "ltv_max", "dy_median", "ltv_median", "spread", "cap"]:
     show[c] = (show[c] * 100).round(2)
-st.dataframe(show.rename(columns={"ctype": "Type", "n": "Loans", "dscr_min": "DSCR min (x)", "dy_min": "DY min (%)", "ltv_max": "LTV max (%)",
+ui.dataframe(show.rename(columns={"ctype": "Type", "n": "Loans", "dscr_min": "DSCR min (x)", "dy_min": "DY min (%)", "ltv_max": "LTV max (%)",
                                   "dscr_median": "DSCR median", "dy_median": "DY median (%)", "ltv_median": "LTV median (%)",
                                   "spread": "Spread (%)", "cap": "Cap rate (%)", "source": "Source"}), hide_index=True, width="stretch")
 st.caption("Full calibration report with N per metric and the CBRE / Trepp cross-checks: outputs/qa/calibration.md.")
