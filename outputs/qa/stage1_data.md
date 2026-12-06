@@ -24,9 +24,9 @@ Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-
 | bucket            |   loans |   whole_bal_bn |   public_bal_bn |
 |:------------------|--------:|---------------:|----------------:|
 | distressed        |     831 |           34.8 |            27.1 |
-| excluded          |    3139 |           70.8 |            55.2 |
+| excluded          |    3139 |           70.7 |            55.2 |
 | insufficient data |      58 |            1.6 |             1.6 |
-| ranked            |    8351 |          260.1 |           200.8 |
+| ranked            |    8351 |          259.9 |           200.8 |
 
 Excluded by reason: {'full defeasance (X)': 1941, 'co-op (CH)': 794, 'defeased Treasury collateral (SE)': 404}
 

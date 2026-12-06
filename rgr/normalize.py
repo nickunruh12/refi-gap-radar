@@ -253,6 +253,13 @@ def reconcile_groups(d):
         d.loc[has, c] = chosen.map(best[c]).values
     d.loc[has, "whole_bal_method"] = ("pari passu: whole loan = piece balance x (whole debt service / piece debt service), from "
                                       + chosen.map(best.deal).astype(str) + "; smallest view covering the public pieces")
+    # Full IO: nothing has amortized, so a ratio view less than 2% above the public pieces is annualization noise (a
+    # partial-year debt service scaled to 12 months runs about 0.6% high), not a hidden note. Use the pieces (Nick 2026-12-06).
+    all_io = d.io_full.astype(bool).groupby(d.group).transform("all")  # every piece full IO, so the group moves together
+    near = has & all_io & (d.whole_bal > d.public_piece_sum) & (d.whole_bal < d.public_piece_sum * 1.02)
+    d.loc[near, "whole_bal"] = d.loc[near, "public_piece_sum"]
+    d.loc[near, "whole_bal_method"] = ("pari passu, full IO: whole loan = sum of public pieces (the debt-service ratio view was "
+                                       "under 2% higher, from annualizing a partial-year period)")
     nob = multi & ~has
     d.loc[nob, "whole_bal"] = d.loc[nob, "public_piece_sum"]
     d.loc[nob, "whole_bal_method"] = "pari passu: no sane debt service in any deal; whole loan = sum of public pieces (lower bound)"
@@ -265,6 +272,8 @@ def collapse(d):
     pieces = (d.deal + " #" + d.asset + " (" + d.structure + ", $" + (d.bal / 1e6).round(1).astype(str) + "M)")
     d["pieces"] = pieces.groupby(d.group).transform(lambda s: "; ".join(s))
     d["deals"] = d.deal.groupby(d.group).transform(lambda s: "; ".join(sorted(set(s))))
+    d["pieces_orig"] = (d.orig_amt / 1e6).round(3).astype(str).groupby(d.group).transform(lambda s: "; ".join(s))  # same order as pieces
+    d["whole_orig_amt"] = d.orig_amt.groupby(d.group).transform("sum", min_count=1)  # public pieces only
     rep = d.assign(_has_noi=d.noi_ann.notna() | d.noi_sec.notna()).sort_values(["_has_noi", "bal"], ascending=False)
     rep = rep.drop_duplicates("group").drop(columns="_has_noi").copy()
     rep["balance_public"] = rep.public_piece_sum

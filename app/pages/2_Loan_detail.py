@@ -38,6 +38,7 @@ def d8(t):
     return "none" if pd.isna(t) else f"{pd.Timestamp(t):%Y-%m-%d}"
 
 
+companion = x.whole_bal - x.balance_public if x.whole_bal - x.balance_public > 0.5 else 0.0
 io_now = ("interest-only to maturity" if x.io_full
           else f"{max(x.io_left, 0):.0f} months" if pd.notna(x.io_left) else "not found")
 panel = [
@@ -53,10 +54,18 @@ panel = [
     ("IO months remaining", io_now, f"as of the {d8(x.report_end)} report"),
     ("Amortization term", "none (interest-only)" if pd.isna(x.amort_term) or x.amort_term == 0
      else f"{x.amort_term:.0f} months ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
-    ("Original balance", ui.m(x.orig_amt), "originalLoanAmount (this piece)"),
+    ("Original whole-loan balance", ui.m(x.whole_orig_amt) + (" (public pieces only)" if companion > 0 else ""),
+     f"originalLoanAmount summed over the {x.n_rows:.0f} public pieces" if x.n_rows > 1 else "originalLoanAmount"),
     ("Current whole-loan balance", ui.m(x.whole_bal), x.whole_bal_method or ""),
+    *([("Companion note not in a public deal", ui.m(companion), "whole loan above the sum of the public pieces' current balances")]
+      if companion > 0 else []),
     ("Payment status", f"{x.status} ({STATUS.get(x.status, 'delinquent or matured')})", "paymentStatusLoanCode"),
-    ("DSCR at securitization", "not found" if pd.isna(x.dscr_sec_ncf) else f"{x.dscr_sec_ncf:.2f}x (NCF)", "debtServiceCoverageNetCashFlowSecuritizationPercentage"),
+    ("NOI when the loan was made", "not found" if pd.isna(x.noi_sec) else f"{ui.m(x.noi_sec)} (underwritten, financials as of {d8(x.fin_sec_date)})",
+     "netOperatingIncomeSecuritizationAmount, summed over properties (Schedule AL)"),
+    ("NCF when the loan was made", "not found" if pd.isna(x.ncf_sec) else ui.m(x.ncf_sec), "netCashFlowFlowSecuritizationAmount, summed over properties"),
+    ("DSCR when the loan was made", "not found" if pd.isna(x.dscr_sec_ncf) else f"{x.dscr_sec_ncf:.2f}x (NCF)"
+     + ("" if pd.isna(x.dscr_sec_noi) else f", {x.dscr_sec_noi:.2f}x (NOI)"),
+     "debtServiceCoverageNetCashFlow / NetOperatingIncomeSecuritizationPercentage (whole loan)"),
     ("DSCR most recent", "not found" if pd.isna(x.dscr_recent_ncf) else f"{x.dscr_recent_ncf:.2f}x (NCF), {x.dscr_recent_noi:.2f}x (NOI)",
      "mostRecentDebtServiceCoverageNetCashFlowPercentage / NetOperatingIncome"),
     ("NOI used", ui.m(x.noi_test), x.noi_source),
@@ -78,8 +87,12 @@ e2.markdown(f"**Payment status:** {STATUS.get(x.status, 'delinquent or matured')
 with st.expander("Full loan details and sources"):
     ui.dataframe(pd.DataFrame(panel, columns=["Field", "Value", "Source"]), hide_index=True, width="stretch")
     pieces = [re.match(r"^(.*) \((\w+), \$([\d.]+)M\)$", t.strip()) for t in str(x.pieces).split(";")]
-    ui.dataframe(pd.DataFrame([(m[1], m[2], float(m[3])) for m in pieces if m], columns=["Piece (deal #asset)", "Note", "Balance ($M)"]),
-                 hide_index=True, width="stretch")
+    origs = [float(v) if v.strip() not in ("", "nan") else None for v in str(x.pieces_orig).split(";")]
+    ui.dataframe(pd.DataFrame([(m[1], m[2], o, float(m[3])) for m, o in zip(pieces, origs) if m],
+                              columns=["Piece (deal #asset)", "Note", "Piece original ($M)", "Piece current ($M)"]), hide_index=True, width="stretch")
+    if companion > 0:
+        st.caption(f"The whole loan is {ui.m(companion)} larger than the public pieces: that companion note is not in a public deal "
+                   "(held outside the CMBS trusts filed on EDGAR).")
 
 # ----- refinance assumptions: structure, NOI growth, the new-loan line, hurdles, overrides -----
 st.subheader("Refinance assumptions")
@@ -161,6 +174,7 @@ with st.expander("Overrides (blank = default shown)"):
            "noi_risk_dscr": k4.number_input(flags.CUTOFF_LABELS["noi_risk_dscr"] + " (x)", value=flags.CUTOFFS["noi_risk_dscr"], step=0.05, key=K("cut_noi"))}
     cut_changed = {k: v for k, v in cut.items() if not same(v, flags.CUTOFFS[k])}
 
+row0 = row  # as filed: the Default and Flat NOI stress columns use it
 row = refi.adjust_loan(row, noi=loan_ov.get("today_noi"), test_date=loan_ov.get("test_date"))  # Today's NOI / Test date overrides
 x = row.iloc[0]
 run_ov = {**changed, "noi_growth": growth / 100}  # always pass growth: the default may be the projected rate, not 0
@@ -170,14 +184,41 @@ cur = res.iloc[0]
 line_slot.markdown(refi.structure_line(cur))
 full = {**x.to_dict(), **cur.to_dict(), "flags": fl["flags"],
         "noi_basis": refi.growth_label(growth / 100, x.growth_proj, x.hist_growth_level, x.hist_growth_n)}
-stress = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**run_ov, "noi_growth": 0.0}, hurdle_basis=basis).iloc[0]
-choices = ([f"New-loan structure: {structure}"] if structure != "like-for-like" else []) + \
-          ([f"Amortization: {amort}"] if amort != refi.AMORT_CHOICES[0] else []) + \
-          (["Typical lender hurdles"] if basis != "limit" else []) + [LABELS[k] for k in [*changed, *loan_ov, *cut_changed]]
+stress = refi.run(row0, cal, ui.ASOF, overrides={"noi_growth": 0.0}).iloc[0]  # Default scenario, NOI held flat
+
+
+def show(k, v):
+    """One override value in plain units."""
+    if k in ("dscr_min", "hidden_stress_dscr", "noi_risk_dscr"):
+        return f"{v:.2f}x"
+    if k == "dy_min":
+        return "none" if pd.isna(v) else f"{v * 100:.1f}%"
+    if k in ("ltv_max", "stale_ltv", "stale_value_drop"):
+        return f"{v * 100:.0f}%"
+    if k in ("cap", "spread", "cost_pct"):
+        return f"{v * 100:.2f}%"
+    if k == "noi_growth":
+        return export.pct_yr(v)
+    if k == "today_noi":
+        return ui.m(v)
+    return f"{pd.Timestamp(v):%Y-%m-%d}"
+
+
+DEFAULT_OF = {**defaults, "today_noi": float(orig.noi_test), "test_date": orig.test_date, **flags.CUTOFFS}
+choices = ([f"New-loan structure like-for-like \u2192 {structure}"] if structure != "like-for-like" else []) + \
+          ([f"Amortization {refi.AMORT_CHOICES[0]} \u2192 {amort}"] if amort != refi.AMORT_CHOICES[0] else []) + \
+          (["Hurdles lender limit \u2192 typical lender"] if basis != "limit" else []) + \
+          [f"Rate shock {v * 1e4:+.0f} bp" if k == "rate_shift" else f"{LABELS[k]} {show(k, DEFAULT_OF[k])} \u2192 {show(k, v)}"
+           for k, v in {**changed, **loan_ov, **cut_changed}.items()]
+type_name = {"MF": "multifamily", "MH": "manufactured housing", "SS": "self storage"}.get(x.ptype) or \
+    {"RT": "retail", "OF": "office", "LO": "lodging", "MU": "mixed use", "IN": "industrial"}.get(x.ptype, "all-property")
 
 # ----- result (shown first) -----
 with result_box:
-    st.header("Result")
+    st.header("Results - User Override Scenario Shown" if choices else "Results - Default Scenario Shown")
+    st.markdown(" \u00b7 ".join([*choices, "everything else default"]) if choices
+                else export.scenario_line(full, structure, growth / 100, x.growth_proj))
+    st.caption(export.sizing_line(cur, type_name, basis, [k for k in changed if k in ("dscr_min", "dy_min", "ltv_max")]))
     st.markdown(export.answer_sentence({**full, "dscr_now": fl["dscr_now"]}))
     with st.container(border=True):
         COLORS = {"red": "#B23A3A", "green": "#2E7D4F", None: "#1F3A5F"}
@@ -193,8 +234,6 @@ with result_box:
         reasons.append(f"Rollover (context, not predictive in backtest): {fl['why_rollover']}")
     for t in reasons:
         st.caption(t)
-    if choices:
-        st.info("User Override Scenario: " + "; ".join(choices))
 
 # ----- comparison, then details -----
 if choices:
@@ -211,16 +250,16 @@ if choices:
     hb = "Typical lender (median)" if basis == "median" else "Lender limit"
     comp = pd.DataFrame({"": ROWS,
                          "Default": col(default_res, "Lender limit", 0.015, 0, default_growth, orig.noi_test, orig.test_date),
-                         U: col(cur, hb, cost / 100, shift, growth / 100, x.noi_test, x.test_date),
-                         "Flat NOI stress": col(stress, hb, cost / 100, shift, 0.0, x.noi_test, x.test_date)})
+                         "Flat NOI stress": col(stress, "Lender limit", 0.015, 0, 0.0, orig.noi_test, orig.test_date),
+                         U: col(cur, hb, cost / 100, shift, growth / 100, x.noi_test, x.test_date)})
     hl = (comp.Default != comp[U]) & (comp.index < ROWS.index("NOI at test date"))  # assumption rows only
     st.markdown(f"**Default vs {U}**")
     st.table(comp.style.apply(lambda c: ["font-weight:700;background-color:#FFF1C2" if c.name == U and h else "" for h in hl], axis=0),
              hide_index=True)
     st.caption(f"Highlighted = overridden. Default: like-for-like, hurdles at the lender's limit, {refi.NOI_BASES[noi_basis]} NOI. "
-               f"Flat NOI stress: the {U} with today's NOI held flat to the test date.")
+               f"Flat NOI stress: the Default scenario with today's NOI held flat to the test date.")
 else:
-    st.caption("Flat NOI stress case (today's NOI held to the test date): " + (
+    st.caption("Flat NOI stress (the Default scenario with today's NOI held flat to the test date): " + (
         f"gap {ui.m(stress.gap)} ({ui.p(stress.gap_pct)} of the balloon), binding test {stress.binding}." if stress.gap > 0
         else f"refinances, {ui.m(-stress.gap)} to spare."))
 

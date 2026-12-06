@@ -63,6 +63,38 @@ def answer_sentence(r):
     return f"Can't refinance: short ${gap / 1e6:,.1f}M ({g('gap_pct'):.0%} of the balloon) {when}. {limit}".strip()
 
 
+TESTED_AT = {"maturity": "maturity", "ARD": "ARD", "post-modification maturity": "modified maturity", "test date override": "chosen date"}
+
+
+def pct_yr(g):
+    return f"{g * 100:.2f}%/yr".replace("-", "\u2212")
+
+
+def scenario_line(r, structure, growth, proj_growth):
+    """Default scenario in one short line: structure, test date, rate, NOI path (r = loan fields + refi.run row)."""
+    refi_txt = "Like-for-like refi" if structure == "like-for-like" else f"{structure} refi"
+    when = f"tested at {TESTED_AT.get(r['test_basis'], 'test date')} ({pd.Timestamp(r['test_date']):%b %Y})"
+    rate = f"{r['spread'] * 1e4:.0f} bp over {'matching Treasury' if r['s_rate_type'] == 'fixed' else 'SOFR'} ({r['all_in'] * 100:.2f}% all-in)"
+    noi = ("NOI held flat" if abs(growth) < 1e-12 else
+           f"NOI grown at property's historical rate ({pct_yr(growth)})" if pd.notna(proj_growth) and abs(growth - proj_growth) < 5e-5
+           else f"NOI grown {pct_yr(growth)}")
+    return f"{refi_txt} · {when} · {rate} · {noi}"
+
+
+def sizing_line(r, type_name, basis, overridden=()):
+    """Hurdles in use and where they come from; '(override)' after any the user changed."""
+    o = lambda k: " (override)" if k in overridden else ""
+    dy = "no DY test" if pd.isna(r["dy_min"]) else f"DY {r['dy_min'] * 100:.1f}%{o('dy_min')}"
+    src = str(r.get("hurdle_source") or "")
+    if r.get("s_kind") in ("bridge", "agency"):
+        why = src
+    else:
+        peers = "all-property" if src.startswith("all-property") else type_name.lower()
+        why = (f"typical lender: median of recent {peers} loans" if basis == "median"
+               else f"lender limits: 10th/90th pct of recent {peers} loans")
+    return f"Sized on DSCR {r['dscr_min']:.2f}x{o('dscr_min')} / {dy} / LTV {r['ltv_max'] * 100:.0f}%{o('ltv_max')} ({why})"
+
+
 def card_cells(r):
     """Result card: (label, value, note, color) for balloon, max new loan, refi gap, binding test, break-even."""
     gap = r.get("gap")

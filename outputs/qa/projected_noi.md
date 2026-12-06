@@ -10,15 +10,15 @@ Growth is history, not a forecast: it is measured as recent NOI over the underwr
 
 |                       | Flat (stress)   | Projected (historical growth)   |
 |:----------------------|:----------------|:--------------------------------|
-| loans with a gap      | 3,952           | 3,551                           |
-| total gap             | $33.37bn        | $32.92bn                        |
-| balloons of gap loans | $142.9bn        | $132.9bn                        |
-| band no gap           | 4,393           | 4,794                           |
-| band 0-10%            | 1,395           | 1,218                           |
-| band 10-25%           | 1,468           | 1,274                           |
-| band over 25%         | 1,089           | 1,059                           |
+| loans with a gap      | 3,952           | 3,549                           |
+| total gap             | $33.29bn        | $32.84bn                        |
+| balloons of gap loans | $142.8bn        | $132.7bn                        |
+| band no gap           | 4,393           | 4,796                           |
+| band 0-10%            | 1,396           | 1,218                           |
+| band 10-25%           | 1,468           | 1,272                           |
+| band over 25%         | 1,088           | 1,059                           |
 
-Refi-gap flag: 3,446 on both bases, 506 flat only (projected growth closes the gap), 105 projected only (negative growth opens one).
+Refi-gap flag: 3,445 on both bases, 507 flat only (projected growth closes the gap), 104 projected only (negative growth opens one).
 
 Gap change from flat to projected by sign of the growth rate (gap floored at 0):
 
@@ -124,7 +124,7 @@ Loans excluded from the screen do not feed the growth tables (Nick 2026-12-06): 
 
 ### New York 'other' (ALL x CBSA 35620), the cell co-ops used to drive
 
-Median 1.73% from 10 loans; 60 Hudson: growth 1.73% (type x CBSA), gap flat $-468.7M, projected $-562.0M (negative = no gap).
+Median 1.73% from 10 loans; 60 Hudson: growth 1.73% (type x CBSA), gap flat $-469.9M, projected $-563.3M (negative = no gap).
 
 ## Snapshot 2023 (as of 2023-12-29), 6,856 ranked loans
 
@@ -132,15 +132,15 @@ Median 1.73% from 10 loans; 60 Hudson: growth 1.73% (type x CBSA), gap flat $-46
 
 |                       | Flat (stress)   | Projected (historical growth)   |
 |:----------------------|:----------------|:--------------------------------|
-| loans with a gap      | 2,790           | 2,297                           |
-| total gap             | $26.90bn        | $26.71bn                        |
-| balloons of gap loans | $118.5bn        | $109.7bn                        |
-| band no gap           | 4,060           | 4,553                           |
-| band 0-10%            | 967             | 727                             |
-| band 10-25%           | 1,052           | 849                             |
+| loans with a gap      | 2,789           | 2,297                           |
+| total gap             | $26.86bn        | $26.67bn                        |
+| balloons of gap loans | $118.4bn        | $109.7bn                        |
+| band no gap           | 4,061           | 4,553                           |
+| band 0-10%            | 966             | 728                             |
+| band 10-25%           | 1,052           | 848                             |
 | band over 25%         | 771             | 721                             |
 
-Refi-gap flag: 2,194 on both bases, 596 flat only (projected growth closes the gap), 103 projected only (negative growth opens one).
+Refi-gap flag: 2,194 on both bases, 595 flat only (projected growth closes the gap), 103 projected only (negative growth opens one).
 
 Gap change from flat to projected by sign of the growth rate (gap floored at 0):
 

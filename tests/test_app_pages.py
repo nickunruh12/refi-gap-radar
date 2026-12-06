@@ -56,12 +56,12 @@ def test_loan_detail_override_changes_result():
     at.session_state["loan_id"] = r[(r.bucket == "ranked") & (r.binding == "DSCR") & (r.max_loan > 0) & (r.gap > 0)].loan_id.iloc[0]
     at.switch_page("pages/2_Loan_detail.py").run()
     before = card(at, "Max new loan")
-    assert not any("User Override Scenario" in str(i.value) for i in at.info)  # untouched widgets = no overrides
+    assert at.header[0].value == "Results - Default Scenario Shown"  # untouched widgets = no overrides
     dscr = next(n for n in at.number_input if n.label == "Min DSCR (x)")
     dscr.set_value(1.0).run()
     assert not at.exception
     assert card(at, "Max new loan") != before
-    assert any("User Override Scenario" in str(i.value) and "Min DSCR" in str(i.value) for i in at.info)
+    assert at.header[0].value == "Results - User Override Scenario Shown" and "Min DSCR" in str(at.markdown[1].value)
 
 
 def test_private_loan_manual_entry_runs():

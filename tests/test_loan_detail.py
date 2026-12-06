@@ -86,11 +86,11 @@ def test_page_panel_line_and_growth_row():
     assert any("Existing loan" in str(s.value) for s in at.subheader)
     panel = next(d.value for d in at.dataframe if "Field" in d.value.columns)
     for f in ["Coupon", "Rate type", "Accrual basis", "Origination date", "Maturity date", "Original term", "IO period",
-              "IO months remaining", "Amortization term", "Original balance", "Current whole-loan balance", "Payment status",
-              "DSCR at securitization", "DSCR most recent", "NOI used", "NCF used"]:
+              "IO months remaining", "Amortization term", "Original whole-loan balance", "Current whole-loan balance", "Payment status",
+              "DSCR when the loan was made", "NOI when the loan was made", "DSCR most recent", "NOI used", "NCF used"]:
         assert f in panel.Field.tolist(), f
     pieces = next(d.value for d in at.dataframe if "Piece (deal #asset)" in d.value.columns)
-    assert len(pieces) >= 1 and pieces["Balance ($M)"].notna().all()
+    assert len(pieces) >= 1 and pieces["Piece current ($M)"].notna().all()
     before = _line(at)
     next(s for s in at.selectbox if s.label == "Amortization").set_value("full interest-only").run()
     assert "full IO" in _line(at) and _line(at) != before
