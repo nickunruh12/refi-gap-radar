@@ -9,7 +9,10 @@ sys.path.insert(0, str(ROOT))
 from rgr import refi
 
 r = pd.read_parquet(ROOT / "data/processed/results_latest.parquet")
-k = r[r.bucket == "ranked"]
+flat = r[r.bucket == "ranked"]
+gf = flat[flat.gap > 0]
+# headline basis = Projected (Nick 2026-12-06): swap in the stored projected results
+k = flat.assign(**{c: flat[c + "_proj"] for c in ["gap", "gap_pct", "band", "binding", "max_loan"]})
 g = k[k.gap > 0]
 by_band = k.groupby("band").agg(loans=("loan_id", "size"), balloon_bn=("balloon", lambda s: round(s.sum() / 1e9, 1))).reindex(
     ["no gap", "0-10%", "10-25%", "over 25%", "fully amortizes"])
@@ -17,13 +20,16 @@ by_type = k.groupby("ptype").agg(loans=("loan_id", "size"), with_gap=("gap", lam
                                  gap_bn=("gap", lambda s: round(s.clip(lower=0).sum() / 1e9, 1))).sort_values("gap_bn", ascending=False)
 by_bind = g.binding.value_counts()
 soon = g[g.test_date <= pd.Timestamp("2028-12-31")]
-med = refi.run(k.reset_index(drop=True), pd.read_parquet(ROOT / "data/processed/calibration_latest.parquet"), "2026-12-01", hurdle_basis="median")
+kk = k.reset_index(drop=True)
+med = refi.run(kk, pd.read_parquet(ROOT / "data/processed/calibration_latest.parquet"), "2026-12-01", hurdle_basis="median", overrides=refi.basis_overrides(kk, "projected"))
 gm = med[med.gap > 0]
 share = lambda d: d.gap.clip(lower=0).sum() / d.balloon.sum()
 by_coupon = k.groupby(pd.cut(k.rate * 100, [0, 3, 4, 5, 6, 7, 100], labels=["<3%", "3-4%", "4-5%", "5-6%", "6-7%", "7%+"], right=False),
                       observed=True).apply(share).map("{:.1%}".format).rename("gap / balloon")
 by_vintage = k.groupby(k.orig_date.dt.year.astype("Int64")).apply(share).map("{:.1%}".format).rename("gap / balloon")
-md = ["# Base case summary (forward curve, like-for-like refinance, calibrated hurdles), data as of 2026-12-01", "",
+md = ["# Base case summary (forward curve, like-for-like refinance, calibrated hurdles, Projected NOI basis), data as of 2026-12-01", "",
+      ("Projected NOI basis (default): today's NOI grown to the test date at historical same-store growth by type and metro. "
+      f"Flat (stress) basis, today's NOI held flat: {len(gf):,} loans with a gap ({len(gf) / len(flat):.0%}), total gap ${gf.gap.sum() / 1e9:,.1f}bn on ${gf.balloon.sum() / 1e9:,.1f}bn of balloons."), "",
       f"- Ranked loans: {len(k):,}; whole-loan balance ${k.whole_bal.sum() / 1e9:,.1f}bn.",
       f"- Loans with a refi gap: {len(g):,} ({len(g) / len(k):.0%}); total gap ${g.gap.sum() / 1e9:,.1f}bn on ${g.balloon.sum() / 1e9:,.1f}bn of balloons.",
       f"- Gap loans with a test date by 2028-12-31: {len(soon):,}, total gap ${soon.gap.sum() / 1e9:,.1f}bn.",

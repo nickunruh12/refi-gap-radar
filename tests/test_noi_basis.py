@@ -79,21 +79,21 @@ def test_toggle_on_screen_switches_basis():
     at.switch_page("pages/1_Screen.py").run()
     assert not at.exception
     txt = " ".join(str(c.value) for c in at.caption)
-    assert "NOI basis: Flat (stress)" in txt
-    flat = at.metric[1].value
-    at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["projected"]).run()
+    assert "NOI basis: Projected" in txt  # default (Nick 2026-12-06)
+    proj = at.metric[1].value
+    at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["flat"]).run()
     assert not at.exception
-    assert "NOI basis: Projected" in " ".join(str(c.value) for c in at.caption)
-    assert at.metric[1].value != flat
+    assert "NOI basis: Flat (stress)" in " ".join(str(c.value) for c in at.caption)
+    assert at.metric[1].value != proj
 
 
 def test_toggle_survives_page_change():
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
-    at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["projected"]).run()
+    at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["flat"]).run()
     at.switch_page("pages/7_Tenant_rollover.py").run()
     at.switch_page("pages/3_Market_view.py").run()
     assert not at.exception
-    assert "NOI basis: Projected" in " ".join(str(c.value) for c in at.caption)
+    assert "NOI basis: Flat (stress)" in " ".join(str(c.value) for c in at.caption)
 
 
 def test_loan_detail_and_private_show_basis():
@@ -135,3 +135,18 @@ def test_recomputed_results_drop_stale_projected_columns():
     r = ui.results(noi_basis="projected")
     assert "growth_proj" in r and not [c for c in r if c.endswith("_proj") and c != "growth_proj"]
     assert "gap_proj" in ui.results()  # flat, limit hurdles: stored columns kept
+
+
+@pytest.mark.parametrize("label", ["latest", "2023"])
+def test_growth_tables_leave_out_screen_exclusions(label):
+    """Nick 2026-12-06: co-ops, defeased collateral and fully defeased loans do not feed the growth tables."""
+    d = pd.read_parquet(f"data/processed/loans_{label}.parquet")
+    g, _, _ = growth.lookup_growth(d, growth.growth_tables(d[d.bucket != "excluded"]))
+    assert np.allclose(g, d.hist_growth)
+
+
+def test_home_defaults_to_projected():
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    assert at.radio(key="noi_basis_w").value == refi.NOI_BASES["projected"]
+    r = pd.read_parquet("data/processed/results_latest.parquet").query("bucket == 'ranked'")
+    assert at.metric[1].value == f"{int((r.gap_proj > 0).sum()):,}"

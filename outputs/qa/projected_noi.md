@@ -1,8 +1,8 @@
 # Projected NOI basis: growth rates and results
 
-Decided by Nick 2026-12-06. Projected basis = today's test NOI (and NCF, so the loan's own NCF / NOI ratio holds) grown from the snapshot date to the test date at the historical same-store NOI growth already in the data (hist_growth: median by type x CBSA with at least 10 loans, else type x state, else type national). The applied rate is winsorized at the 5th / 95th percentile within calibration type, using that snapshot's ranked loans only (my choice of 'within type': a pooled clip would cut whole property types). Negative growth is kept. Flat basis = today's NOI held flat to the test date (the stress case and the app default). Hidden stress, stale value and NOI at risk use today's numbers on both bases; only refi-gap results change.
+Decided by Nick 2026-12-06. Projected basis = today's test NOI (and NCF, so the loan's own NCF / NOI ratio holds) grown from the snapshot date to the test date at the historical same-store NOI growth already in the data (hist_growth: median by type x CBSA with at least 10 loans, else type x state, else type national). The applied rate is winsorized at the 5th / 95th percentile within calibration type, using that snapshot's ranked loans only (within type, kept by Nick 2026-12-06). Negative growth is kept. Projected is the app default (Nick 2026-12-06); Flat basis = today's NOI held flat to the test date, the stress case. Growth tables leave out loans excluded from the screen. Hidden stress, stale value and NOI at risk use today's numbers on both bases; only refi-gap results change.
 
-Growth is history, not a forecast: it is measured as recent NOI over the underwritten securitization NOI, so it also carries any underwriting optimism or conservatism at origination.
+Growth is history, not a forecast: it is measured as recent NOI over the underwritten securitization NOI, which tends to be optimistic, so measured growth is biased down (conservative).
 
 ## Snapshot latest (as of 2026-12-01), 8,351 ranked loans
 
@@ -10,78 +10,78 @@ Growth is history, not a forecast: it is measured as recent NOI over the underwr
 
 |                       | Flat (stress)   | Projected (historical growth)   |
 |:----------------------|:----------------|:--------------------------------|
-| loans with a gap      | 3,955           | 3,568                           |
-| total gap             | $33.49bn        | $33.73bn                        |
-| balloons of gap loans | $143.0bn        | $133.6bn                        |
-| band no gap           | 4,390           | 4,777                           |
-| band 0-10%            | 1,397           | 1,209                           |
-| band 10-25%           | 1,467           | 1,283                           |
-| band over 25%         | 1,091           | 1,076                           |
+| loans with a gap      | 3,952           | 3,551                           |
+| total gap             | $33.48bn        | $33.03bn                        |
+| balloons of gap loans | $142.9bn        | $132.9bn                        |
+| band no gap           | 4,393           | 4,794                           |
+| band 0-10%            | 1,395           | 1,218                           |
+| band 10-25%           | 1,468           | 1,274                           |
+| band over 25%         | 1,089           | 1,059                           |
 
-Refi-gap flag: 3,451 on both bases, 504 flat only (projected growth closes the gap), 117 projected only (negative growth opens one).
+Refi-gap flag: 3,446 on both bases, 506 flat only (projected growth closes the gap), 105 projected only (negative growth opens one).
 
 Gap change from flat to projected by sign of the growth rate (gap floored at 0):
 
 | growth_proj             |   loans |   gap change ($bn) |
 |:------------------------|--------:|-------------------:|
-| zero or positive growth |    6421 |              -2.26 |
-| negative growth         |    1930 |               2.5  |
+| zero or positive growth |    6412 |              -2.33 |
+| negative growth         |    1939 |               1.88 |
 
 ### Winsorizing bounds (5th / 95th percentile of the applied rate, within type, this snapshot's ranked loans)
 
-| ctype   | lo      | hi    |
-|:--------|:--------|:------|
-| ALL     | -29.21% | 1.56% |
-| IN      | 1.97%   | 5.11% |
-| LO      | -5.19%  | 1.71% |
-| MF      | -1.74%  | 3.26% |
-| MH      | 5.19%   | 6.04% |
-| MU      | 0.26%   | 1.80% |
-| OF      | -2.38%  | 1.84% |
-| RT      | -0.06%  | 2.02% |
-| SS      | -0.46%  | 4.69% |
+| ctype   | lo     | hi    |
+|:--------|:-------|:------|
+| ALL     | 1.52%  | 2.16% |
+| IN      | 1.97%  | 4.44% |
+| LO      | -5.60% | 3.09% |
+| MF      | -1.70% | 3.56% |
+| MH      | 2.74%  | 5.73% |
+| MU      | -0.55% | 2.11% |
+| OF      | -2.21% | 1.48% |
+| RT      | 0.08%  | 1.89% |
+| SS      | -0.66% | 4.78% |
 
 ### Applied rate by type, before winsorizing (hist_growth)
 
-|     |   loans | P5      | P25    | median   | P75    | P95   |
-|:----|--------:|:--------|:-------|:---------|:-------|:------|
-| ALL |     119 | -29.21% | 0.00%  | 0.00%    | 0.00%  | 1.56% |
-| IN  |     677 | 1.97%   | 2.20%  | 2.20%    | 3.30%  | 5.11% |
-| LO  |     812 | -5.19%  | -1.91% | -1.72%   | -0.76% | 1.71% |
-| MF  |    1458 | -1.74%  | 0.41%  | 0.85%    | 1.00%  | 3.26% |
-| MH  |     256 | 5.19%   | 5.66%  | 5.66%    | 5.66%  | 6.04% |
-| MU  |     613 | 0.26%   | 0.35%  | 0.54%    | 0.68%  | 1.80% |
-| OF  |    1305 | -2.38%  | -1.38% | -0.65%   | 0.45%  | 1.84% |
-| RT  |    2145 | -0.06%  | 0.76%  | 1.00%    | 1.29%  | 2.02% |
-| SS  |     966 | -0.46%  | 1.38%  | 2.50%    | 3.39%  | 4.69% |
+|     |   loans | P5     | P25    | median   | P75    | P95   |
+|:----|--------:|:-------|:-------|:---------|:-------|:------|
+| ALL |     119 | 1.52%  | 1.52%  | 1.52%    | 1.73%  | 2.16% |
+| IN  |     677 | 1.97%  | 2.10%  | 2.10%    | 2.49%  | 4.44% |
+| LO  |     812 | -5.60% | -2.22% | -1.80%   | -0.62% | 3.09% |
+| MF  |    1458 | -1.70% | 0.87%  | 0.89%    | 0.99%  | 3.56% |
+| MH  |     256 | 2.74%  | 5.38%  | 5.38%    | 5.38%  | 5.73% |
+| MU  |     613 | -0.55% | 0.36%  | 0.44%    | 0.55%  | 2.11% |
+| OF  |    1305 | -2.21% | -1.33% | -0.63%   | 0.49%  | 1.48% |
+| RT  |    2145 | 0.08%  | 0.50%  | 1.04%    | 1.46%  | 1.89% |
+| SS  |     966 | -0.66% | 1.39%  | 2.55%    | 3.31%  | 4.78% |
 
 ### Applied rate by type, after winsorizing (growth_proj), with the NOI multiple (1+g)^years to the test date
 
-|     |   loans |   clipped | P5      | P25    | median   | P75    | P95   |   years to test (median) |   multiple (median) |   multiple (min) |   multiple (max) |
-|:----|--------:|----------:|:--------|:-------|:---------|:-------|:------|-------------------------:|--------------------:|-----------------:|-----------------:|
-| ALL |     119 |         0 | -29.21% | 0.00%  | 0.00%    | 0.00%  | 1.56% |                      2.8 |               1     |            0.054 |            1.072 |
-| IN  |     677 |        45 | 1.97%   | 2.20%  | 2.20%    | 3.30%  | 5.11% |                      3.3 |               1.087 |            1     |            1.554 |
-| LO  |     812 |        67 | -5.19%  | -1.91% | -1.72%   | -0.76% | 1.71% |                      2.8 |               0.961 |            0.6   |            1.164 |
-| MF  |    1458 |       111 | -1.74%  | 0.41%  | 0.85%    | 1.00%  | 3.26% |                      3.2 |               1.026 |            0.861 |            1.363 |
-| MH  |     256 |         9 | 5.19%   | 5.66%  | 5.66%    | 5.66%  | 6.04% |                      2.9 |               1.176 |            1.001 |            1.694 |
-| MU  |     613 |        35 | 0.26%   | 0.35%  | 0.54%    | 0.68%  | 1.80% |                      3.2 |               1.015 |            1     |            1.15  |
-| OF  |    1305 |        84 | -2.38%  | -1.38% | -0.65%   | 0.45%  | 1.84% |                      2.8 |               0.989 |            0.797 |            1.183 |
-| RT  |    2145 |       142 | -0.06%  | 0.76%  | 1.00%    | 1.29%  | 2.02% |                      2.8 |               1.024 |            0.994 |            1.415 |
-| SS  |     966 |        70 | -0.46%  | 1.38%  | 2.50%    | 3.39%  | 4.69% |                      3.4 |               1.068 |            0.896 |            1.541 |
+|     |   loans |   clipped | P5     | P25    | median   | P75    | P95   |   years to test (median) |   multiple (median) |   multiple (min) |   multiple (max) |
+|:----|--------:|----------:|:-------|:-------|:---------|:-------|:------|-------------------------:|--------------------:|-----------------:|-----------------:|
+| ALL |     119 |         0 | 1.52%  | 1.52%  | 1.52%    | 1.73%  | 2.16% |                      2.8 |               1.047 |            1.003 |            1.156 |
+| IN  |     677 |        45 | 1.97%  | 2.10%  | 2.10%    | 2.49%  | 4.44% |                      3.3 |               1.083 |            1     |            1.473 |
+| LO  |     812 |        65 | -5.60% | -2.22% | -1.80%   | -0.62% | 3.09% |                      2.8 |               0.96  |            0.576 |            1.316 |
+| MF  |    1458 |        97 | -1.70% | 0.87%  | 0.89%    | 0.99%  | 3.56% |                      3.2 |               1.029 |            0.864 |            1.323 |
+| MH  |     256 |         0 | 2.74%  | 5.38%  | 5.38%    | 5.38%  | 5.73% |                      2.9 |               1.162 |            1.001 |            1.66  |
+| MU  |     613 |        52 | -0.55% | 0.36%  | 0.44%    | 0.55%  | 2.11% |                      3.2 |               1.015 |            0.953 |            1.219 |
+| OF  |    1305 |       110 | -2.21% | -1.33% | -0.63%   | 0.49%  | 1.48% |                      2.8 |               0.988 |            0.81  |            1.144 |
+| RT  |    2145 |       157 | 0.08%  | 0.50%  | 1.04%    | 1.46%  | 1.89% |                      2.8 |               1.023 |            1     |            1.384 |
+| SS  |     966 |        69 | -0.66% | 1.39%  | 2.55%    | 3.31%  | 4.78% |                      3.4 |               1.069 |            0.854 |            1.553 |
 
 ### Level the rate came from (loans)
 
 | row_0   |   type national |   type x CBSA |   type x state |
 |:--------|----------------:|--------------:|---------------:|
 | ALL     |              78 |            18 |             23 |
-| IN      |             292 |           144 |            241 |
-| LO      |             131 |           289 |            392 |
-| MF      |             251 |           662 |            545 |
-| MH      |             172 |             9 |             75 |
-| MU      |             140 |           371 |            102 |
-| OF      |             146 |           835 |            324 |
-| RT      |             301 |          1112 |            732 |
-| SS      |             245 |           303 |            418 |
+| IN      |             350 |           144 |            183 |
+| LO      |             166 |           259 |            387 |
+| MF      |             280 |           654 |            524 |
+| MH      |             184 |             0 |             72 |
+| MU      |             140 |           362 |            111 |
+| OF      |             187 |           835 |            283 |
+| RT      |             338 |          1051 |            756 |
+| SS      |             263 |           275 |            428 |
 
 ### Loan-level same-store growth measured in the filings (input to the medians)
 
@@ -105,22 +105,26 @@ None.
 
 ### Largest gap increases on the projected basis ($M)
 
-| name                                | ptype   | cbsa_title                         | state   | test_date   | growth_proj   | hist_growth_level   |    gap |   gap_proj |   dgap |
-|:------------------------------------|:--------|:-----------------------------------|:--------|:------------|:--------------|:--------------------|-------:|-----------:|-------:|
-| 60 HUDSON                           | OT      | New York-Newark-Jersey City, NY-NJ | NY      | 2033-10-01  | -29.21%       | type x CBSA         | -468.7 |      210.5 |  210.5 |
-| 299 Park Avenue                     | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2035-02-06  | -1.38%        | type x CBSA         |   85.3 |      184.4 |   99.1 |
-| 32 OLD SLIP - LEASED FEE            | OT      | New York-Newark-Jersey City, NY-NJ | NY      | 2035-05-06  | -29.21%       | type x CBSA         |   74.3 |      162.9 |   88.6 |
-| Century Plaza Towers                | OF      | Los Angeles-Long Beach-Anaheim, CA | CA      | 2029-11-09  | -0.97%        | type x CBSA         |  198.4 |      261.1 |   62.7 |
-| EQUINIX DATA CENTER                 | OT      | New York-Newark-Jersey City, NY-NJ | NJ      | 2029-10-06  | -29.21%       | type x CBSA         |   18   |       69.7 |   51.7 |
-| PARK AVENUE PLAZA                   | OF      | nan                                | NY      | 2031-11-05  | -2.38%        | type x state        |   64.9 |      109.1 |   44.2 |
-| Atrium Hotel Portfolio 24 Pack      | LO      | nan                                | nan     | 2029-11-06  | -1.80%        | type national       |  502.4 |      544.3 |   41.8 |
-| Rogers (bentonville) Embassy Suites | LO      | Fayetteville-Springdale-Rogers, AR | AR      | 2029-11-06  | -1.80%        | type national       |  502.4 |      544.3 |   41.8 |
+| name                                | ptype   | cbsa_title                                   | state   | test_date   | growth_proj   | hist_growth_level   |   gap |   gap_proj |   dgap |
+|:------------------------------------|:--------|:---------------------------------------------|:--------|:------------|:--------------|:--------------------|------:|-----------:|-------:|
+| Century Plaza Towers                | OF      | Los Angeles-Long Beach-Anaheim, CA           | CA      | 2029-11-09  | -1.33%        | type x CBSA         | 198.4 |      283.7 |   85.3 |
+| 299 Park Avenue                     | OF      | New York-Newark-Jersey City, NY-NJ           | NY      | 2035-02-06  | -0.98%        | type x CBSA         |  85.3 |      156.3 |   71   |
+| Atrium Hotel Portfolio 24 Pack      | LO      | nan                                          | nan     | 2029-11-06  | -1.80%        | type national       | 502.4 |      544.3 |   41.9 |
+| Rogers (bentonville) Embassy Suites | LO      | Fayetteville-Springdale-Rogers, AR           | AR      | 2029-11-06  | -1.80%        | type national       | 502.4 |      544.3 |   41.9 |
+| Midtown Center                      | OF      | Washington-Arlington-Alexandria, DC-VA-MD-WV | DC      | 2033-09-30  | -0.78%        | type x CBSA         | 366.8 |      402.7 |   35.9 |
+| PARK AVENUE PLAZA                   | OF      | nan                                          | NY      | 2031-11-05  | -1.67%        | type x state        |  64.9 |       96.3 |   31.3 |
+| 1633 Broadway                       | OF      | New York-Newark-Jersey City, NY-NJ           | NY      | 2029-12-06  | -0.98%        | type x CBSA         |  72.5 |       99.4 |   27   |
+| 47071 Bayside Parkway               | OF      | San Francisco-Oakland-Fremont, CA            | CA      | 2034-06-11  | -1.50%        | type x CBSA         |   6.6 |       31.8 |   25.2 |
 
-### Odd: growth cells below -10%/yr, and excluded loans in the growth tables
+### Odd: growth cells below -10%/yr
 
-The growth tables are built from every loan with both NOI figures, including 1040 loans excluded from the screen (RT 266, MF 190, OF 148, LO 125, SS 102, MH 75, MU 62, IN 39, CH 24, WH 4, OT 4, HC 1). Not changed here (it also feeds the flat basis's stale-NOI growth).
+Loans excluded from the screen do not feed the growth tables (Nick 2026-12-06): 1040 such loans with both NOI figures left out (RT 266, MF 190, OF 148, LO 125, SS 102, MH 75, MU 62, IN 39, CH 24, WH 4, OT 4, HC 1).
 
-- ALL x CBSA 35620: median -29.21% from 34 loans, of which 24 are excluded from the screen (CH 24); without them: 1.73% (10 loans). Ranked loans on this rate: 18.
+- none
+
+### New York 'other' (ALL x CBSA 35620), the cell co-ops used to drive
+
+Median 1.73% from 10 loans; 60 Hudson: growth 1.73% (type x CBSA), gap flat $-468.7M, projected $-562.0M (negative = no gap).
 
 ## Snapshot 2023 (as of 2023-12-29), 6,856 ranked loans
 
@@ -128,78 +132,78 @@ The growth tables are built from every loan with both NOI figures, including 104
 
 |                       | Flat (stress)   | Projected (historical growth)   |
 |:----------------------|:----------------|:--------------------------------|
-| loans with a gap      | 2,792           | 2,298                           |
-| total gap             | $26.96bn        | $27.28bn                        |
-| balloons of gap loans | $118.6bn        | $110.0bn                        |
-| band no gap           | 4,058           | 4,552                           |
-| band 0-10%            | 969             | 697                             |
-| band 10-25%           | 1,051           | 860                             |
-| band over 25%         | 772             | 741                             |
+| loans with a gap      | 2,790           | 2,297                           |
+| total gap             | $26.94bn        | $26.76bn                        |
+| balloons of gap loans | $118.5bn        | $109.7bn                        |
+| band no gap           | 4,060           | 4,553                           |
+| band 0-10%            | 967             | 727                             |
+| band 10-25%           | 1,052           | 849                             |
+| band over 25%         | 771             | 721                             |
 
-Refi-gap flag: 2,189 on both bases, 603 flat only (projected growth closes the gap), 109 projected only (negative growth opens one).
+Refi-gap flag: 2,194 on both bases, 596 flat only (projected growth closes the gap), 103 projected only (negative growth opens one).
 
 Gap change from flat to projected by sign of the growth rate (gap floored at 0):
 
 | growth_proj             |   loans |   gap change ($bn) |
 |:------------------------|--------:|-------------------:|
-| zero or positive growth |    5502 |              -3.11 |
-| negative growth         |    1354 |               3.43 |
+| zero or positive growth |    5395 |              -3.15 |
+| negative growth         |    1461 |               2.96 |
 
 ### Winsorizing bounds (5th / 95th percentile of the applied rate, within type, this snapshot's ranked loans)
 
-| ctype   | lo      | hi    |
-|:--------|:--------|:------|
-| ALL     | -16.85% | 2.51% |
-| IN      | 0.15%   | 3.89% |
-| LO      | -4.73%  | 5.41% |
-| MF      | -0.31%  | 5.44% |
-| MH      | 3.75%   | 6.98% |
-| MU      | -1.06%  | 1.01% |
-| OF      | -2.31%  | 2.08% |
-| RT      | 0.03%   | 2.04% |
-| SS      | 2.04%   | 9.94% |
+| ctype   | lo     | hi    |
+|:--------|:-------|:------|
+| ALL     | 0.12%  | 0.71% |
+| IN      | 0.15%  | 4.10% |
+| LO      | -4.63% | 4.42% |
+| MF      | -0.52% | 6.05% |
+| MH      | 3.50%  | 6.98% |
+| MU      | -0.92% | 2.29% |
+| OF      | -2.30% | 2.82% |
+| RT      | 0.07%  | 1.95% |
+| SS      | 2.15%  | 9.87% |
 
 ### Applied rate by type, before winsorizing (hist_growth)
 
-|     |   loans | P5      | P25    | median   | P75   | P95   |
-|:----|--------:|:--------|:-------|:---------|:------|:------|
-| ALL |     115 | -16.85% | 0.13%  | 0.13%    | 0.13% | 2.51% |
-| IN  |     575 | 0.15%   | 2.21%  | 2.25%    | 2.73% | 3.89% |
-| LO  |     602 | -4.73%  | -1.65% | -0.43%   | 0.76% | 5.41% |
-| MF  |     986 | -0.31%  | 0.93%  | 1.67%    | 2.88% | 5.44% |
-| MH  |     211 | 3.75%   | 5.01%  | 5.01%    | 5.83% | 6.98% |
-| MU  |     470 | -1.06%  | -1.06% | -0.57%   | 0.08% | 1.01% |
-| OF  |    1240 | -2.31%  | -1.39% | -0.03%   | 1.46% | 2.08% |
-| RT  |    1912 | 0.03%   | 0.50%  | 0.87%    | 1.26% | 2.04% |
-| SS  |     745 | 2.04%   | 4.60%  | 6.69%    | 7.48% | 9.94% |
+|     |   loans | P5     | P25    | median   | P75    | P95   |
+|:----|--------:|:-------|:-------|:---------|:-------|:------|
+| ALL |     115 | 0.12%  | 0.71%  | 0.71%    | 0.71%  | 0.71% |
+| IN  |     575 | 0.15%  | 2.45%  | 2.45%    | 2.81%  | 4.10% |
+| LO  |     602 | -4.63% | -1.78% | -0.92%   | -0.32% | 4.42% |
+| MF  |     986 | -0.52% | 1.26%  | 1.91%    | 3.36%  | 6.05% |
+| MH  |     211 | 3.50%  | 4.82%  | 4.82%    | 4.82%  | 6.98% |
+| MU  |     470 | -0.92% | -0.92% | -0.56%   | 0.09%  | 2.29% |
+| OF  |    1240 | -2.30% | -1.39% | -0.17%   | 1.41%  | 2.82% |
+| RT  |    1912 | 0.07%  | 0.52%  | 0.86%    | 1.23%  | 1.95% |
+| SS  |     745 | 2.15%  | 4.85%  | 6.85%    | 7.67%  | 9.87% |
 
 ### Applied rate by type, after winsorizing (growth_proj), with the NOI multiple (1+g)^years to the test date
 
-|     |   loans |   clipped | P5      | P25    | median   | P75   | P95   |   years to test (median) |   multiple (median) |   multiple (min) |   multiple (max) |
-|:----|--------:|----------:|:--------|:-------|:---------|:------|:------|-------------------------:|--------------------:|-----------------:|-----------------:|
-| ALL |     115 |         0 | -16.85% | 0.13%  | 0.13%    | 0.13% | 2.51% |                      5.4 |               1.006 |            0.165 |            1.202 |
-| IN  |     575 |        36 | 0.15%   | 2.21%  | 2.25%    | 2.73% | 3.89% |                      5.7 |               1.137 |            1.004 |            1.442 |
-| LO  |     602 |        57 | -4.73%  | -1.65% | -0.43%   | 0.76% | 5.41% |                      5   |               0.982 |            0.628 |            1.689 |
-| MF  |     986 |        64 | -0.31%  | 0.93%  | 1.67%    | 2.88% | 5.44% |                      5.8 |               1.092 |            0.971 |            1.642 |
-| MH  |     211 |        18 | 3.75%   | 5.01%  | 5.01%    | 5.83% | 6.98% |                      5.1 |               1.29  |            1.025 |            1.739 |
-| MU  |     470 |        41 | -1.06%  | -1.06% | -0.57%   | 0.08% | 1.01% |                      5.4 |               0.98  |            0.893 |            1.101 |
-| OF  |    1240 |       103 | -2.31%  | -1.39% | -0.03%   | 1.46% | 2.08% |                      5.1 |               0.999 |            0.795 |            1.204 |
-| RT  |    1912 |       172 | 0.03%   | 0.50%  | 0.87%    | 1.26% | 2.04% |                      5   |               1.042 |            1.001 |            1.22  |
-| SS  |     745 |        65 | 2.05%   | 4.60%  | 6.69%    | 7.48% | 9.94% |                      5.6 |               1.37  |            1.001 |            2.638 |
+|     |   loans |   clipped | P5     | P25    | median   | P75    | P95   |   years to test (median) |   multiple (median) |   multiple (min) |   multiple (max) |
+|:----|--------:|----------:|:-------|:-------|:---------|:-------|:------|-------------------------:|--------------------:|-----------------:|-----------------:|
+| ALL |     115 |         0 | 0.12%  | 0.71%  | 0.71%    | 0.71%  | 0.71% |                      5.4 |               1.031 |            1.001 |            1.06  |
+| IN  |     575 |        36 | 0.15%  | 2.45%  | 2.45%    | 2.81%  | 4.10% |                      5.7 |               1.152 |            1.004 |            1.47  |
+| LO  |     602 |        49 | -4.63% | -1.78% | -0.92%   | -0.32% | 4.42% |                      5   |               0.966 |            0.626 |            1.538 |
+| MF  |     986 |        64 | -0.52% | 1.26%  | 1.91%    | 3.36%  | 6.05% |                      5.8 |               1.101 |            0.95  |            1.744 |
+| MH  |     211 |         0 | 3.50%  | 4.82%  | 4.82%    | 4.82%  | 6.98% |                      5.1 |               1.277 |            1.024 |            1.714 |
+| MU  |     470 |        42 | -0.92% | -0.92% | -0.56%   | 0.09%  | 2.29% |                      5.4 |               0.978 |            0.906 |            1.241 |
+| OF  |    1240 |        65 | -2.30% | -1.39% | -0.17%   | 1.41%  | 2.82% |                      5.1 |               0.994 |            0.797 |            1.265 |
+| RT  |    1912 |       150 | 0.07%  | 0.52%  | 0.86%    | 1.23%  | 1.95% |                      5   |               1.043 |            1.001 |            1.211 |
+| SS  |     745 |        73 | 2.15%  | 4.85%  | 6.85%    | 7.67%  | 9.87% |                      5.6 |               1.381 |            1.001 |            2.701 |
 
 ### Level the rate came from (loans)
 
 | row_0   |   type national |   type x CBSA |   type x state |
 |:--------|----------------:|--------------:|---------------:|
-| ALL     |              76 |            18 |             21 |
-| IN      |             203 |           129 |            243 |
-| LO      |              76 |           193 |            333 |
-| MF      |             142 |           434 |            410 |
-| MH      |              98 |             0 |            113 |
+| ALL     |              91 |             0 |             24 |
+| IN      |             235 |           118 |            222 |
+| LO      |              96 |           165 |            341 |
+| MF      |             146 |           403 |            437 |
+| MH      |             134 |             0 |             77 |
 | MU      |             125 |           265 |             80 |
-| OF      |             122 |           819 |            299 |
-| RT      |             207 |          1006 |            699 |
-| SS      |             167 |           227 |            351 |
+| OF      |             134 |           790 |            316 |
+| RT      |             245 |           970 |            697 |
+| SS      |             180 |           199 |            366 |
 
 ### Loan-level same-store growth measured in the filings (input to the medians)
 
@@ -223,20 +227,24 @@ None.
 
 ### Largest gap increases on the projected basis ($M)
 
-| name                    | ptype   | cbsa_title                         | state   | test_date   | growth_proj   | hist_growth_level   |    gap |   gap_proj |   dgap |
-|:------------------------|:--------|:-----------------------------------|:--------|:------------|:--------------|:--------------------|-------:|-----------:|-------:|
-| Century Plaza Towers    | OF      | Los Angeles-Long Beach-Anaheim, CA | CA      | 2029-11-09  | -1.39%        | type x CBSA         |  187.7 |      363.2 |  175.5 |
-| 60 Hudson               | OT      | New York-Newark-Jersey City, NY-NJ | NY      | 2033-10-01  | -16.85%       | type x CBSA         | -418   |      164.9 |  164.9 |
-| One Manhattan West      | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2027-09-06  | -1.95%        | type x CBSA         |  799.3 |      955.1 |  155.8 |
-| 410 Tenth Avenue        | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2028-01-01  | -1.95%        | type x CBSA         |  608.8 |      744.3 |  135.5 |
-| 30 Hudson Yards         | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2029-07-06  | -1.95%        | type x CBSA         |  313.5 |      440.8 |  127.3 |
-| 55 HUDSON YARDS         | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2029-12-06  | -1.95%        | type x CBSA         |  275.9 |      383.7 |  107.8 |
-| 26 Broadway             | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2032-02-06  | -1.95%        | type x CBSA         |  493.9 |      593.4 |   99.5 |
-| GENERAL MOTORS BUILDING | MU      | New York-Newark-Jersey City, NY-NJ | NY      | 2027-06-09  | -1.06%        | type x CBSA         |  296.5 |      368.5 |   72   |
+| name                  | ptype   | cbsa_title                         | state   | test_date   | growth_proj   | hist_growth_level   |   gap |   gap_proj |   dgap |
+|:----------------------|:--------|:-----------------------------------|:--------|:------------|:--------------|:--------------------|------:|-----------:|-------:|
+| Century Plaza Towers  | OF      | Los Angeles-Long Beach-Anaheim, CA | CA      | 2029-11-09  | -1.39%        | type x CBSA         | 187.7 |      363.2 |  175.5 |
+| One Manhattan West    | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2027-09-06  | -1.89%        | type x CBSA         | 799.3 |      950.1 |  150.7 |
+| 410 Tenth Avenue      | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2028-01-01  | -1.89%        | type x CBSA         | 608.8 |      740   |  131.2 |
+| 30 Hudson Yards       | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2029-07-06  | -1.89%        | type x CBSA         | 313.5 |      436.8 |  123.3 |
+| 55 HUDSON YARDS       | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2029-12-06  | -1.89%        | type x CBSA         | 275.9 |      380.3 |  104.4 |
+| 26 Broadway           | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2032-02-06  | -1.89%        | type x CBSA         | 493.9 |      590.3 |   96.5 |
+| PARK AVENUE PLAZA     | OF      | nan                                | NY      | 2031-11-05  | -2.30%        | type x state        |  38.4 |      108.5 |   70.1 |
+| Pacific Design Center | OF      | Los Angeles-Long Beach-Anaheim, CA | CA      | 2033-02-06  | -1.39%        | type x CBSA         | 152.7 |      219.9 |   67.3 |
 
-### Odd: growth cells below -10%/yr, and excluded loans in the growth tables
+### Odd: growth cells below -10%/yr
 
-The growth tables are built from every loan with both NOI figures, including 799 loans excluded from the screen (RT 254, OF 138, LO 113, MF 90, SS 75, MU 51, MH 34, IN 31, CH 8, OT 3, WH 1, HC 1). Not changed here (it also feeds the flat basis's stale-NOI growth).
+Loans excluded from the screen do not feed the growth tables (Nick 2026-12-06): 799 such loans with both NOI figures left out (RT 254, OF 138, LO 113, MF 90, SS 75, MU 51, MH 34, IN 31, CH 8, OT 3, WH 1, HC 1).
 
-- ALL x CBSA 35620: median -16.85% from 16 loans, of which 8 are excluded from the screen (CH 8); without them: under 10 loans (8 loans). Ranked loans on this rate: 18.
+- none
+
+### New York 'other' (ALL x CBSA 35620), the cell co-ops used to drive
+
+No cell (under 10 loans): falls back to type x state; 60 Hudson: growth 0.12% (type x state), gap flat $-418.0M, projected $-426.5M (negative = no gap).
 

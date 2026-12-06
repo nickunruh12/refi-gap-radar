@@ -7,7 +7,9 @@ from rgr.filters import PTYPES
 from rgr.normalize import LONG_LEASE_TYPES
 
 ui.header("Tenant rollover", "Top-3 tenants (as reported in Schedule AL) whose leases expire 12 to 36 months after the snapshot.")
-r = ui.results()
+noi_basis = ui.current_basis()
+r = ui.results(noi_basis=noi_basis)
+st.caption(ui.basis_caption(noi_basis))
 r = r[r.bucket.isin(["ranked", "distressed"]) & r.ptype.isin(LONG_LEASE_TYPES)]
 lo, hi = pd.Timestamp(ui.ASOF) + pd.DateOffset(months=12), pd.Timestamp(ui.ASOF) + pd.DateOffset(months=36)
 rows = []

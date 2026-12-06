@@ -89,8 +89,8 @@ def base_rates(loans, s, asof, backtest=False):
     return np.where(floating, sofr_fwd, tsy_fwd), np.where(floating, sofr_spot, tsy_spot), t1
 
 
-NOI_BASES = {"flat": "Flat (stress)", "projected": "Projected (historical growth)"}
-NOI_BASIS_NOTES = {"flat": "today's NOI held flat to the test date",
+NOI_BASES = {"projected": "Projected (historical growth)", "flat": "Flat (stress)"}  # projected is the default (Nick 2026-12-06)
+NOI_BASIS_NOTES = {"flat": "today's NOI held flat to the test date (stress case)",
                    "projected": "today's NOI grown to the test date at historical same-store growth by type and metro "
                                 "(winsorized 5th-95th pct within type; history, not a forecast)"}
 

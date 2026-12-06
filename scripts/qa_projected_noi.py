@@ -70,7 +70,11 @@ def snapshot(label):
         "gap change ($bn)": dgap.groupby(r.growth_proj < 0).sum().div(1e9).round(2)}).rename(index={True: "negative growth", False: "zero or positive growth"})
     feed = loans[growth.loan_growth(loans).notna()]
     excl = feed[feed.bucket == "excluded"]
-    cbsa_cells = growth.growth_tables(loans)["type x CBSA"]
+    cbsa_cells = growth.growth_tables(loans[loans.bucket != "excluded"])["type x CBSA"]
+    nyc = cbsa_cells.reset_index().query("ctype == 'ALL' and cbsa == '35620'")
+    hud = r[r["name"].str.upper().str.contains("60 HUDSON")]
+    ny = ((f"Median {PCT(nyc['median'].iloc[0])} from {int(nyc['size'].iloc[0])} loans" if len(nyc) else "No cell (under 10 loans): falls back to type x state")
+          + "; 60 Hudson: " + "; ".join(f"growth {PCT(h.growth_proj)} ({h.hist_growth_level}), gap flat ${h.gap / 1e6:,.1f}M, projected ${h.gap_proj / 1e6:,.1f}M (negative = no gap)" for _, h in hud.iterrows()) + ".")
     low = cbsa_cells[cbsa_cells["median"] < -0.10].reset_index()
     low_rows = []
     for _, c in low.iterrows():
@@ -80,10 +84,11 @@ def snapshot(label):
                         f"{int((m.bucket == 'excluded').sum())} are excluded from the screen ({', '.join(f'{k} {v}' for k, v in m[m.bucket == 'excluded'].ptype.value_counts().items())}); "
                         f"without them: {PCT(clean.median()) if len(clean) >= growth.MIN_N else 'under 10 loans'} ({len(clean)} loans). "
                         f"Ranked loans on this rate: {int(((growth.cal_type(r.ptype) == c.ctype) & (r.cbsa == c.cbsa) & (r.hist_growth_level == 'type x CBSA')).sum())}.")
-    md_odd = ["### Odd: growth cells below -10%/yr, and excluded loans in the growth tables", "",
-              (f"The growth tables are built from every loan with both NOI figures, including {len(excl)} loans excluded from the screen "
-              f"({', '.join(f'{k} {v}' for k, v in excl.ptype.value_counts().items())}). Not changed here (it also feeds the flat basis's stale-NOI growth)."), "",
-              *(low_rows or ["- none"]), ""]
+    md_odd = ["### Odd: growth cells below -10%/yr", "",
+              (f"Loans excluded from the screen do not feed the growth tables (Nick 2026-12-06): {len(excl)} such loans with both NOI figures left out "
+              f"({', '.join(f'{k} {v}' for k, v in excl.ptype.value_counts().items())})."), "",
+              *(low_rows or ["- none"]), "",
+              "### New York 'other' (ALL x CBSA 35620), the cell co-ops used to drive", "", ny, ""]
     md = [f"## Snapshot {label} (as of {r["asof"].iloc[0]:%Y-%m-%d}), {len(r):,} ranked loans", "",
           "### Headline on each basis", "", pd.DataFrame(head).to_markdown(), "",
           (f"Refi-gap flag: {len(both):,} on both bases, {len(flips_off):,} flat only (projected growth closes the gap), "
@@ -109,11 +114,11 @@ def main():
           "grown from the snapshot date to the test date at the historical same-store NOI growth already in the data "
           "(hist_growth: median by type x CBSA with at least 10 loans, else type x state, else type national). "
           "The applied rate is winsorized at the 5th / 95th percentile within calibration type, using that snapshot's "
-          "ranked loans only (my choice of 'within type': a pooled clip would cut whole property types). Negative growth is kept. "
-          "Flat basis = today's NOI held flat to the test date (the stress case and the app default). "
+          "ranked loans only (within type, kept by Nick 2026-12-06). Negative growth is kept. "
+          "Projected is the app default (Nick 2026-12-06); Flat basis = today's NOI held flat to the test date, the stress case. Growth tables leave out loans excluded from the screen. "
           "Hidden stress, stale value and NOI at risk use today's numbers on both bases; only refi-gap results change."), "",
           ("Growth is history, not a forecast: it is measured as recent NOI over the underwritten securitization NOI, "
-          "so it also carries any underwriting optimism or conservatism at origination."), ""]
+          "which tends to be optimistic, so measured growth is biased down (conservative)."), ""]
     for label in ("latest", "2023"):
         md += snapshot(label)
     OUT.write_text("\n".join(md) + "\n")

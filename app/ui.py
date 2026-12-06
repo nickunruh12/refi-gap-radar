@@ -51,14 +51,19 @@ def noi_basis(where=st.sidebar):
     page without the widget (Streamlit drops widget state there). Shows the active basis as a caption."""
     keys = list(refi.NOI_BASES)
     if "noi_basis_w" not in st.session_state:
-        st.session_state["noi_basis_w"] = refi.NOI_BASES[st.session_state.get("noi_basis", "flat")]
+        st.session_state["noi_basis_w"] = refi.NOI_BASES[current_basis()]
     pick = where.radio("NOI basis", list(refi.NOI_BASES.values()), key="noi_basis_w",
-                       help="Flat (stress): today's NOI held to the test date. Projected: today's NOI grown to the test "
-                            "date at the historical same-store NOI growth for the loan's type and metro (history, not a forecast).")
+                       help="Projected (default): today's NOI grown to the test date at the historical same-store NOI growth "
+                            "for the loan's type and metro (history, not a forecast). Flat (stress): today's NOI held to the test date.")
     basis = keys[list(refi.NOI_BASES.values()).index(pick)]
     st.session_state["noi_basis"] = basis
     st.caption(basis_caption(basis))
     return basis
+
+
+def current_basis():
+    """NOI basis chosen on Home, Screen or Market view; Projected until the user picks Flat."""
+    return st.session_state.get("noi_basis", "projected")
 
 
 def basis_caption(basis):
@@ -161,4 +166,4 @@ def dataframe(df, **kw):
     return st.dataframe(blank(df), **kw)
 
 
-__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "bucket_table", "calibration", "dataframe", "footer", "header", "hurdle_basis", "m", "noi_basis", "p", "results", "table", "zip_map"]
+__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "bucket_table", "calibration", "current_basis", "dataframe", "footer", "header", "hurdle_basis", "m", "noi_basis", "p", "results", "table", "zip_map"]

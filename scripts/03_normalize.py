@@ -107,9 +107,9 @@ def main(label, asof, backfill_labels):
     zc = pd.read_parquet(PROCESSED / "zip_cbsa.parquet")
     loans = loans.merge(zc[["zip", "cbsa", "cbsa_title"]], on="zip", how="left")
     loans = nz.balloon(loans)
-    tables = growth.growth_tables(loans)
-    loans = growth.grow_to_snapshot(loans, asof, tables)
     loans = nz.scope(loans, asof)
+    tables = growth.growth_tables(loans[loans.bucket != "excluded"])  # co-ops, defeased collateral, full defeasance left out (Nick 2026-12-06)
+    loans = growth.grow_to_snapshot(loans, asof, tables)
     loans["asof"] = pd.Timestamp(asof)
     loans["loan_id"] = loans.deal.str.replace(r"[^A-Za-z0-9]+", "-", regex=True).str.strip("-") + "-" + loans.asset
     loans.to_parquet(PROCESSED / f"loans_{label}.parquet", index=False)
