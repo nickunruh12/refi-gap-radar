@@ -135,9 +135,15 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Backtest unchanged: outputs/qa/backtest.md byte-identical; flags, outcomes and bands identical (flag is gap > 0; those loans stay above 0).
 - base_case.md, projected_noi.md and all five deliverables drafts updated ($32.9bn, $33.4bn, $9.6bn by 2028; binding DSCR 3,328 / LTV 197 / debt yield 4 / no debt 22). 83 tests pass, ruff clean.
 
+## Loan detail: typical-lender toggle fix, User Override Scenario table (Nick, 2026-12-06)
+- Bug: override boxes kept their first value in session state, so after the Typical lender toggle (or a structure change that moves the spread) flipped, the old lender-limit hurdles were fed back as overrides and cancelled it. Fix (app/pages/2_Loan_detail.py `ovr`): each override box shows the current default until the user edits it (on_change marks it touched); only touched boxes can override. Toggle on with no overrides now gives the median-hurdle result and the boxes and "New loan" line show the median hurdles; toggling back restores the default; a user-edited box survives the toggle. Example: first DSCR-bound loan with a gap, Refinances at the limit (DSCR 1.25x / DY 7.9% / LTV 72%) -> $68.7M gap with the typical lender (1.37x / 10.3% / 63%).
+- "Your changes" renamed "User Override Scenario" (info box, table, captions; Private loan and PDF had no such label). "Rate shift (bp)" renamed "Rate shock (bp)" with help text.
+- Comparison table now lists assumptions (structure, hurdle basis, DSCR, DY, LTV, cap, spread, all-in, closing costs, rate shock, NOI growth, today's NOI, test date) above the results; overridden assumption cells in User Override Scenario are bold on a light background, caption "Highlighted = overridden". Rendered with st.table (st.dataframe ignores bold from a pandas Styler).
+- No screen numbers changed (no engine or data file touched). 85 tests pass, ruff clean.
+
 ## Needs Nick
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 Loan detail cleanup and max-loan floor commits: `git push origin main` from the project folder.
+- Push the 2026-12-06 typical-lender toggle fix commit: `git push origin main` from the project folder (earlier commits pushed through 8fcd428).
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
 - Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.

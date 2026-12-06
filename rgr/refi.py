@@ -216,11 +216,15 @@ def adjust_loan(row, noi=None, test_date=None):
     return d
 
 
+def amort_text(r):
+    io_m, am = r["s_io_months"], r["s_amort_months"]
+    return {"io": "full IO", "amortizing": f"{am / 12:.0f}-year amortization",
+            "partial": f"IO for {io_m:.0f} months, then {am / 12:.0f}-year amortization"}[r["s_amort"]]
+
+
 def structure_line(r):
     """One plain-English line for the selected new loan, from one refi.run result row."""
-    io_m, am = r["s_io_months"], r["s_amort_months"]
-    amort = {"io": "full IO", "amortizing": f"{am / 12:.0f}-year amortization",
-             "partial": f"IO for {io_m:.0f} months, then {am / 12:.0f}-year amortization"}[r["s_amort"]]
+    amort = amort_text(r)
     index = "forward Treasury" if r["s_rate_type"] == "fixed" else "forward SOFR (average over the term)"
     shift = r["all_in"] - r["index_rate"] - r["spread"]
     shift_txt = f" {'+' if shift > 0 else '-'} {abs(shift) * 1e4:.0f} bp shift" if abs(shift) > 1e-9 else ""

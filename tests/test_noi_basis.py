@@ -115,7 +115,7 @@ def test_pdf_names_basis():
 
 
 def test_history_button_matches_projected_column():
-    """On Flat, the history button fills the projected rate; the result card then matches 'Your changes'."""
+    """On Flat, the history button fills the projected rate; the result card then matches 'User Override Scenario'."""
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["flat"]).run()
     at.switch_page("pages/2_Loan_detail.py").run()
@@ -127,8 +127,8 @@ def test_history_button_matches_projected_column():
     loan = at.selectbox(key="loan_pick").value
     g = next(n for n in at.number_input if n.label == "NOI growth to test date (%/yr)")
     assert abs(g.value / 100 - r.growth_proj[loan]) < 1e-12
-    comp = next(d.value for d in at.dataframe if "Your changes" in d.value.columns)
-    mine = comp[comp[""] == "Refi gap"].iloc[0]["Your changes"]
+    comp = next(t.value for t in at.table if "User Override Scenario" in t.value.columns)
+    mine = comp[comp[""] == "Refi gap"].iloc[0]["User Override Scenario"]
     shown = card(at, "Refi gap")
     assert shown == mine or (shown == "Refinances" and mine.startswith("$-"))
 

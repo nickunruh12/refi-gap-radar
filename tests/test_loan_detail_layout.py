@@ -62,6 +62,16 @@ def _ni(at, label):
     return next(n for n in at.number_input if n.label == label)
 
 
+ROWS = ["New-loan structure", "Hurdle basis", "Min DSCR", "Min debt yield", "Max LTV", "Cap rate", "Spread", "All-in rate",
+        "Closing costs", "Rate shock", "NOI growth to test date", "Today's NOI", "Test date",
+        "NOI at test date", "Max new loan", "Refi gap", "Gap % of balloon", "Binding test", "Break-even all-in rate"]
+
+
+def _comp(at):
+    """The 'Default vs User Override Scenario' table, or None when it is not shown."""
+    return next((t.value for t in at.table if "User Override Scenario" in t.value.columns), None)
+
+
 def _ui_text(at):
     return " ".join(str(e.value) for e in [*at.markdown, *at.caption, *at.info])
 
@@ -71,21 +81,21 @@ def test_switching_loans_never_carries_overrides(ranked):
     at = _detail(a)
     _ni(at, "Today's NOI ($)").set_value(-1_200_000.0).run()
     _ni(at, "Min DSCR (x)").set_value(2.0).run()
-    _ni(at, "Rate shift (bp)").set_value(100).run()
+    _ni(at, "Rate shock (bp)").set_value(100).run()
     assert at.info and "Today's NOI" in at.info[0].value
     at.selectbox(key="loan_pick").set_value(b).run()
     assert not at.exception
     assert not at.info, at.info[0].value  # no "Overrides applied" on the new loan
     noi_b = ranked.set_index("loan_id").noi_test[b]
     assert abs(_ni(at, "Today's NOI ($)").value - noi_b) < 1
-    assert not any("Your changes" in d.value.columns for d in at.dataframe)
+    assert not _comp(at)
     assert not card(at, "Max new loan").startswith("-")
 
 
 def test_reset_to_defaults(ranked):
     at = _detail(ranked.loan_id.iloc[0])
     default_gap = card(at, "Refi gap")
-    _ni(at, "Rate shift (bp)").set_value(200).run()
+    _ni(at, "Rate shock (bp)").set_value(200).run()
     assert card(at, "Refi gap") != default_gap
     next(b for b in at.button if b.label == "Reset to defaults").click().run()
     assert not at.exception and card(at, "Refi gap") == default_gap and not at.info
@@ -102,8 +112,50 @@ def test_section_order_and_plain_labels(ranked):
         assert want in labels, want
     _ni(at, "Today's NOI ($)").set_value(_ni(at, "Today's NOI ($)").value * 2).run()
     _ni(at, "Min DSCR (x)").set_value(1.6).run()
-    comp = next(d.value for d in at.dataframe if "Your changes" in d.value.columns)
-    assert list(comp.columns) == ["", "Default", "Your changes", "Flat NOI stress"]
-    assert comp[""].tolist() == ["All-in rate", "NOI at test date", "Max new loan", "Refi gap", "Gap % of balloon", "Binding test", "Break-even all-in rate"]
+    comp = _comp(at)
+    assert list(comp.columns) == ["", "Default", "User Override Scenario", "Flat NOI stress"]
+    assert comp[""].tolist() == ROWS
+    assert any("Highlighted = overridden" in str(c.value) for c in at.caption)
     txt = _ui_text(at)
     assert not [w for w in RAW if w in txt], [w for w in RAW if w in txt]
+
+
+def test_typical_lender_toggle_not_cancelled_by_override_boxes(ranked):
+    """Bug 2026-12-06: the override boxes kept the lender-limit hurdles and fed them back as overrides."""
+    from rgr import refi
+    loan = ranked[(ranked.binding == "DSCR") & (ranked.gap > 0) & (ranked.max_loan > 0)].iloc[0]
+    at = _detail(loan.loan_id)
+    default_gap, default_line = card(at, "Refi gap"), _line(at)
+    at.toggle(key=f"median_{loan.loan_id}").set_value(True).run()
+    assert not at.exception
+    pool = pd.read_parquet("data/processed/results_latest.parquet")
+    row = pool[pool.loan_id == loan.loan_id].reset_index(drop=True)
+    med = refi.run(row, _cal(), "2026-12-01", hurdle_basis="median", overrides={"noi_growth": float(loan.growth_proj)}).iloc[0]
+    assert abs(_ni(at, "Min DSCR (x)").value - med.dscr_min) < 1e-9
+    assert abs(_ni(at, "Max LTV (%)").value - med.ltv_max * 100) < 1e-9
+    assert f"min DSCR {med.dscr_min:.2f}x" in _line(at) and f"LTV {med.ltv_max * 100:.0f}%" in _line(at)
+    assert card(at, "Refi gap") == (f"${med.gap / 1e6:,.1f}M" if med.gap > 0 else "Refinances")
+    comp = _comp(at).set_index("")
+    assert comp.loc["Hurdle basis", "User Override Scenario"] == "Typical lender (median)"
+    assert comp.loc["Min DSCR", "User Override Scenario"] == f"{med.dscr_min:.2f}x" != comp.loc["Min DSCR", "Default"]
+    info = " ".join(i.value for i in at.info)
+    assert "Typical lender" in info and "Min DSCR" not in info and "Max LTV" not in info
+    at.toggle(key=f"median_{loan.loan_id}").set_value(False).run()
+    assert card(at, "Refi gap") == default_gap and _line(at) == default_line and not at.info and _comp(at) is None
+
+
+def test_user_override_survives_toggle(ranked):
+    loan = ranked[(ranked.binding == "DSCR") & (ranked.gap > 0) & (ranked.max_loan > 0)].iloc[0]
+    at = _detail(loan.loan_id)
+    _ni(at, "Min DSCR (x)").set_value(1.75).run()
+    at.toggle(key=f"median_{loan.loan_id}").set_value(True).run()
+    assert _ni(at, "Min DSCR (x)").value == 1.75 and "min DSCR 1.75x" in _line(at)
+    assert "Min DSCR" in " ".join(i.value for i in at.info)
+
+
+def _line(at):
+    return next(str(m.value) for m in at.markdown if "New loan:" in str(m.value))
+
+
+def _cal():
+    return pd.read_parquet("data/processed/calibration_latest.parquet")
