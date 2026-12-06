@@ -4,6 +4,8 @@ import unicodedata
 import pandas as pd
 from fpdf import FPDF
 
+from rgr import refi
+
 DISCLAIMER = ("Estimate from public filings and forward curves, not a quote or investment advice. "
               "Forward rates are market-implied, not forecasts.")
 
@@ -46,7 +48,7 @@ def loan_rows(r):
         ("Max loan by DSCR / DY / LTV", f"{_money(g('dscr_loan'))} / {_money(g('dy_loan'))} / {_money(g('ltv_loan'))}", "NCF/(DSCR x k), NOI/DY, LTV x NOI/cap"),
         ("Max new loan", _money(g("max_loan")), f"binding test: {g('binding')}"),
         ("Refi gap", f"{_money(g('gap'))} ({_pct(g('gap_pct'), 1)} of balloon)", "balloon - max loan x (1 - 1.5% closing costs)"),
-        ("Break-even rate", _pct(g("be_rate"), 2), g("be_note") or ""),
+        ("Break-even rate", refi.break_even_text(r), g("be_note") or ""),
         ("Gap at +100 / -100 bp", f"{_pct(g('gap_up100'), 1)} / {_pct(g('gap_down100'), 1)}", "rate scenarios"),
     ]
 

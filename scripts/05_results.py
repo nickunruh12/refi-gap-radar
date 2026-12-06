@@ -24,7 +24,7 @@ KEEP = ["loan_id", "deal", "deals", "pieces", "asset", "structure", "name", "add
         "hist_growth_level", "hist_growth_n", "piece_ds", "piece_ds_method", "implied_whole_ds", "dscr_sec_ncf", "dscr_recent_noi",
         "dscr_recent_ncf", "occ", "nra", "units", "year_built", "status", "ss_transfer", "ss_return", "modified", "defeased",
         "partial_defeasance", "liq_code", "liq_date", "bucket", "bucket_reason", "filing_date", "accession", "cik", "asof",
-        "growth_proj", "ten1", "ten1_exp", "ten1_sf", "ten2", "ten2_exp", "ten2_sf", "ten3", "ten3_exp", "ten3_sf", "group"]
+        "growth_proj", "io_left", "amort_left", "payments_made", "ten1", "ten1_exp", "ten1_sf", "ten2", "ten2_exp", "ten2_sf", "ten3", "ten3_exp", "ten3_sf", "group"]
 
 PROJ = ["noi_at_test", "ncf_at_test", "max_loan", "binding", "gap", "gap_pct", "band", "be_rate", "be_note", "gap_up100",
         "gap_down100", "gap_today", "f_refi_gap", "why_refi_gap"]

@@ -114,9 +114,17 @@ What changed: every ranked loan is now tested on two NOI bases. Flat (stress, ap
 3. Methods page: growth is measured against NOI underwritten at securitization, which tends to be optimistic, so measured growth is biased down (conservative); growth tables leave out screen exclusions.
 Tests: 70 pass, ruff clean.
 
+## Loan detail improvements (Nick, 2026-12-06)
+1. "Existing loan" panel at the top: coupon, rate type, accrual basis, origination, maturity, ARD, test date, original term, IO period and months remaining, amortization term (and remaining), original balance (piece), current whole-loan balance, payment status, DSCR at securitization and most recent, NOI and NCF used with source and date, each with its filing field; a pieces table (deal #asset, note, balance). results files now also carry io_left, amort_left, payments_made (re-ran 05_results; every existing column identical).
+2. Plain-English structure line under the selectors (rgr/refi.py `structure_line`), e.g. "New loan: 10-year fixed, IO for 60 months, then 30-year amortization, forward Treasury 5.63% + 2.51% spread = 8.14% all-in, sized on min DSCR 1.30x / DY 9.4% / LTV 70%". Filled after the overrides are read, so it follows structure, amortization and overrides (a rate shift shows as "+ N bp shift").
+3. NOI growth input and history button moved to the main assumptions row; default = projected rate on Projected, 0% on Flat (separate input per basis).
+4. New overrides "Today's NOI ($)" (NCF moves at the loan's NCF / NOI ratio) and "Test date" (balloon re-run to the new date from remaining IO and amortization; forward rates and growth follow the date): rgr/refi.py `adjust_loan`. They feed the gap, binding test, break-even, scenarios, both-basis table, flags and the PDF (test basis reads "test date override").
+5. Break-even shows "n/a: debt yield / LTV cap proceeds at $X" (or "LTV caps ...") when those tests keep the loan below the balloon at any rate (rgr/refi.py `break_even_text`); used on the metric, the both-basis table and the PDF; the explanation line is unchanged.
+Checked by hand in AppTest on a matured distressed loan, a floating loan, a partial-IO loan (balloon $169.0M -> $160.4M with the test date 3 years later) and a DY-capped loan: no errors. Tests: tests/test_loan_detail.py (7); 77 pass, ruff clean. Not checked in a browser.
+
 ## Needs Nick
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 NOI-basis commits: `git push origin main` from the project folder (Streamlit Cloud redeploys from main). I did not push.
+- Push the 2026-12-06 Loan detail commit: `git push origin main` from the project folder (the NOI-basis commits were pushed 2026-12-06).
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
 - Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.

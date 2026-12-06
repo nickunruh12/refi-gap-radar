@@ -7,7 +7,7 @@ table-lookup spread), the three sizing tests, the gap, the binding test, the bre
 import numpy as np
 import pandas as pd
 
-from rgr import engine, rates
+from rgr import engine, normalize, rates
 from rgr.growth import cal_type
 
 SOFR_CURVE_START = pd.Period("2026-12", "M")
@@ -179,7 +179,7 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
         "dscr_loan": r["dscr_loan"], "dy_loan": np.where(np.isinf(r["dy_loan"]), np.nan, r["dy_loan"]), "ltv_loan": r["ltv_loan"],
         "value": r["value"], "max_loan": r["max_loan"], "binding": r["binding"], "gap": r["gap"], "gap_pct": r["gap_pct"],
         "hurdle_source": h.hurdle_source, "spread_source": h.spread_source,
-        "s_rate_type": s.rate_type, "s_term": s.term, "s_amort": s.amort, "s_amort_months": s.amort_months, "s_kind": s.kind,
+        "s_rate_type": s.rate_type, "s_term": s.term, "s_amort": s.amort, "s_amort_months": s.amort_months, "s_io_months": s.io_months, "s_kind": s.kind,
     })
     out["gap_up100"] = at(all_in + 0.01)["gap_pct"]
     out["gap_down100"] = at(all_in - 0.01)["gap_pct"]
@@ -196,6 +196,52 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
         "Gap closes at an all-in rate at or below the break-even rate")
     out["band"] = np.where(bal > 0, band(out.gap_pct), "fully amortizes")
     return out
+
+
+def adjust_loan(row, noi=None, test_date=None):
+    """Loan detail overrides. noi: today's NOI, NCF scaled at the loan's own NCF / NOI ratio. test_date: new test date,
+    balloon re-run to it from the remaining IO and amortization (forward rates and growth follow the new date in run)."""
+    d = row.copy()
+    if noi is not None:
+        ratio = d.ncf_test / d.noi_test
+        d["noi_test"] = float(noi)
+        d["ncf_test"] = float(noi) * ratio
+        d["noi_source"] = "override: today's NOI entered by the user"
+        d["ncf_ratio_source"] = "override: NCF = entered NOI x the loan's NCF / NOI ratio " + ratio.round(3).astype(str)
+    if test_date is not None:
+        d["test_date"] = pd.Timestamp(test_date)
+        d["test_basis"] = "test date override"
+        d["months_to_test"] = normalize.months_between(d.report_end, d.test_date)
+        d = normalize.balloon(d)
+    return d
+
+
+def structure_line(r):
+    """One plain-English line for the selected new loan, from one refi.run result row."""
+    io_m, am = r["s_io_months"], r["s_amort_months"]
+    amort = {"io": "full IO", "amortizing": f"{am / 12:.0f}-year amortization",
+             "partial": f"IO for {io_m:.0f} months, then {am / 12:.0f}-year amortization"}[r["s_amort"]]
+    index = "forward Treasury" if r["s_rate_type"] == "fixed" else "forward SOFR (average over the term)"
+    shift = r["all_in"] - r["index_rate"] - r["spread"]
+    shift_txt = f" {'+' if shift > 0 else '-'} {abs(shift) * 1e4:.0f} bp shift" if abs(shift) > 1e-9 else ""
+    dy = "no DY test" if pd.isna(r["dy_min"]) else f"DY {r['dy_min'] * 100:.1f}%"
+    return (f"New loan: {r['s_term']:.0f}-year {r['s_rate_type']}, {amort}, {index} {r['index_rate'] * 100:.2f}% + "
+            f"{r['spread'] * 100:.2f}% spread{shift_txt} = {r['all_in'] * 100:.2f}% all-in, sized on min DSCR "
+            f"{r['dscr_min']:.2f}x / {dy} / LTV {r['ltv_max'] * 100:.0f}%")
+
+
+CAPS = {"Debt yield": ("debt yield", "dy_loan"), "LTV": ("LTV", "ltv_loan")}
+
+
+def break_even_text(r):
+    """Break-even all-in rate, or 'n/a' with the capped proceeds when debt yield or LTV keeps the loan below the
+    balloon at any rate (be_note names those tests)."""
+    note = r["be_note"] or ""
+    hit = [CAPS[k] for k in CAPS if note.startswith("Rate can't close") and k in note]
+    if not hit:
+        return "not found" if pd.isna(r["be_rate"]) else f"{r['be_rate'] * 100:.2f}%"
+    proceeds = min(r[col] for _, col in hit)
+    return f"n/a: {' / '.join(n for n, _ in hit)} cap{'s' if len(hit) == 1 else ''} proceeds at ${proceeds / 1e6:,.1f}M"
 
 
 def band(gap_pct):
