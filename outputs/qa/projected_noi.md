@@ -11,7 +11,7 @@ Growth is history, not a forecast: it is measured as recent NOI over the underwr
 |                       | Flat (stress)   | Projected (historical growth)   |
 |:----------------------|:----------------|:--------------------------------|
 | loans with a gap      | 3,952           | 3,551                           |
-| total gap             | $33.48bn        | $33.03bn                        |
+| total gap             | $33.37bn        | $32.92bn                        |
 | balloons of gap loans | $142.9bn        | $132.9bn                        |
 | band no gap           | 4,393           | 4,794                           |
 | band 0-10%            | 1,395           | 1,218                           |
@@ -133,7 +133,7 @@ Median 1.73% from 10 loans; 60 Hudson: growth 1.73% (type x CBSA), gap flat $-46
 |                       | Flat (stress)   | Projected (historical growth)   |
 |:----------------------|:----------------|:--------------------------------|
 | loans with a gap      | 2,790           | 2,297                           |
-| total gap             | $26.94bn        | $26.76bn                        |
+| total gap             | $26.90bn        | $26.71bn                        |
 | balloons of gap loans | $118.5bn        | $109.7bn                        |
 | band no gap           | 4,060           | 4,553                           |
 | band 0-10%            | 967             | 727                             |

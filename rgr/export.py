@@ -4,7 +4,7 @@ import unicodedata
 import pandas as pd
 from fpdf import FPDF
 
-from rgr import refi
+from rgr import engine, refi
 
 DISCLAIMER = ("Estimate from public filings and forward curves, not a quote or investment advice. "
               "Forward rates are market-implied, not forecasts.")
@@ -73,7 +73,7 @@ def card_cells(r):
     return [("Balloon at test date", f"${r.get('balloon') / 1e6:,.1f}M", f"{pd.Timestamp(r.get('test_date')):%Y-%m-%d}", None),
             ("Max new loan", "$0.0M" if mx <= 0 else f"${mx / 1e6:,.1f}M", NO_DEBT if mx <= 0 else "", None),
             gap_cell,
-            ("Binding test", r.get("binding"), "", None),
+            ("Binding test", "None", NO_DEBT, None) if r.get("binding") == engine.NO_DEBT else ("Binding test", r.get("binding"), "", None),
             ("Break-even all-in rate", "n/a" if be.startswith("n/a") else be, be.removeprefix("n/a: ") if be.startswith("n/a") else "", None)]
 
 

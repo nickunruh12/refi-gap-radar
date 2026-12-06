@@ -69,7 +69,10 @@ def test_structure_line(ranked, cal):
 
 
 def _detail():
+    """Loan detail on an ordinary amortizing loan that sizes some debt (the top-ranked loans now size $0)."""
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    at.session_state["loan_id"] = r[(r.bucket == "ranked") & (r.binding == "DSCR") & (r.gap > 0) & ~r.io_full.astype(bool)].loan_id.iloc[0]
     return at.switch_page("pages/2_Loan_detail.py").run()
 
 

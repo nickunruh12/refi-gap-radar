@@ -19,7 +19,7 @@ st.markdown("""
 
 **Rates.** Fixed: forward Treasury for the new term starting at the test date, from the FRED curve of 2026-12-01 (yields converted from semiannual bond-equivalent to monthly-pay). Floating: average of the A.CRE SOFR forward curve (2026-12-02, smoothed with a 6-month moving average) over the new term. Plus a spread from a fixed table (property type x structure). Forward rates are market-implied, not forecasts.
 
-**Sizing.** Max loan = min(NCF / (DSCR_min x k), NOI / DY_min, LTV_max x NOI / cap). Gap = balloon - max loan x (1 - 1.5% closing costs). Break-even rate solves DSCR loan net of costs = balloon.
+**Sizing.** Max loan = min(NCF / (DSCR_min x k), NOI / DY_min, LTV_max x NOI / cap). Gap = balloon - max loan x (1 - 1.5% closing costs). Max loan is floored at zero: when cash flow is negative the loan is labeled "cash flow can't support any debt" and the gap equals the balloon (100%). Break-even rate solves DSCR loan net of costs = balloon.
 
 **Hurdles.** Calibrated on loans originated in the 12 months before the snapshot: DSCR and debt yield at the 10th percentile and LTV at the 90th percentile (the lender's limit, not the average loan); spreads and cap rates at the median. Types with fewer than 20 loans use all-property values (labeled). The toggle "Typical lender (median hurdles)" on Screen and Loan detail swaps in the medians.
 

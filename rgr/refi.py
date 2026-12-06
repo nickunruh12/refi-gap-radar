@@ -190,8 +190,8 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
     dy_short = r["dy_loan"] * (1 - cost) < bal
     ltv_short = r["ltv_loan"] * (1 - cost) < bal
     out["be_note"] = np.select(
-        [dy_short & ltv_short, dy_short, ltv_short, np.isnan(out.be_rate)],
-        ["Rate can't close the gap; binding test = Debt yield and LTV", "Rate can't close the gap; binding test = Debt yield",
+        [r["max_loan"] <= 0, dy_short & ltv_short, dy_short, ltv_short, np.isnan(out.be_rate)],
+        ["Cash flow can't support any debt; no rate closes the gap", "Rate can't close the gap; binding test = Debt yield and LTV", "Rate can't close the gap; binding test = Debt yield",
          "Rate can't close the gap; binding test = LTV", "No rate at or above 0% closes the DSCR gap"],
         "Gap closes at an all-in rate at or below the break-even rate")
     out["band"] = np.where(bal > 0, band(out.gap_pct), "fully amortizes")
@@ -237,6 +237,8 @@ def break_even_text(r):
     """Break-even all-in rate, or 'n/a' with the capped proceeds when debt yield or LTV keeps the loan below the
     balloon at any rate (be_note names those tests)."""
     note = r["be_note"] or ""
+    if note.startswith("Cash flow can't"):
+        return "n/a: cash flow can't support any debt"
     hit = [CAPS[k] for k in CAPS if note.startswith("Rate can't close") and k in note]
     if not hit:
         return "not found" if pd.isna(r["be_rate"]) else f"{r['be_rate'] * 100:.2f}%"

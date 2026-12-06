@@ -79,3 +79,13 @@ def test_vectorized_matches_scalar():
     b = np.array([1e7, 2e7]); r = np.array([0.05, 0.04])
     v = engine.balloon(b, r, np.array([360, 300]), np.array([60, 0]))
     assert v[0] == pytest.approx(engine.balloon(1e7, 0.05, 360, 60)) and v[1] == pytest.approx(2e7)
+
+
+def test_negative_cash_flow_sizes_no_debt():
+    """Nick 2026-12-06: max loan floored at $0, gap capped at 100% of the balloon, labeled."""
+    r = engine.refi_test(balloon_amt=np.array([100e6, 100e6]), ncf=np.array([-2e6, 8e6]), noi=np.array([-1e6, 9e6]),
+                         rate=0.07, io=True, amort_months=360, dscr_min=1.25, dy_min=0.09, ltv_max=0.65, cap=0.07, cost_pct=0.015)
+    assert r["max_loan"][0] == 0 and r["gap"][0] == 100e6 and r["gap_pct"][0] == 1.0
+    assert r["binding"][0] == engine.NO_DEBT and r["binding"][1] in engine.TESTS
+    assert min(r["dscr_loan"][0], r["dy_loan"][0], r["ltv_loan"][0]) == 0
+    assert r["max_loan"][1] > 0

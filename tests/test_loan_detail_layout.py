@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from rgr import export
+from rgr import engine, export
 
 RAW = ["today_noi", "test_date", "dscr_min", "dy_min", "ltv_max", "cost_pct", "rate_shift", "noi_growth", "hidden_stress_dscr", "stale_ltv"]
 
@@ -25,7 +25,7 @@ def test_answer_sentence_cases(ranked):
     assert f"today's cash flow covers {dscr['dscr_now']:.2f}x of debt service" in s
     ok = ranked[ranked.gap < 0].iloc[0].to_dict()
     assert export.answer_sentence(ok).startswith("Refinances:")
-    neg = ranked[ranked.max_loan < 0].iloc[0].to_dict()
+    neg = ranked[ranked.binding == engine.NO_DEBT].iloc[0].to_dict()
     assert "cash flow can't support any debt" in export.answer_sentence(neg)
     for b in ["Debt yield", "LTV"]:
         x = ranked[(ranked.gap > 0) & (ranked.binding == b)].iloc[0].to_dict()
@@ -33,7 +33,7 @@ def test_answer_sentence_cases(ranked):
 
 
 def test_negative_max_loan_never_shown(ranked):
-    neg = ranked[ranked.max_loan < 0].iloc[0].to_dict()
+    neg = ranked[ranked.binding == engine.NO_DEBT].iloc[0].to_dict()
     cells = {c[0]: c for c in export.card_cells(neg)}
     assert cells["Max new loan"][1] == "$0.0M" and cells["Max new loan"][2] == "cash flow can't support any debt"
     rows = {k: v for k, v, _ in export.loan_rows(neg)}

@@ -53,10 +53,12 @@ def debt_constant(rate, io, amort_months, act360=True):
 
 
 TESTS = np.array(["DSCR", "Debt yield", "LTV"])
+NO_DEBT = "None: cash flow can't support any debt"  # binding label when every test sizes $0 or less (Nick 2026-12-06)
 
 
 def max_loan(ncf, noi, dscr_min, k, dy_min, ltv_max, cap):
-    """Max loan = lowest of NCF / (DSCR x k), NOI / DY, LTV x NOI / cap. Returns each test and the binding one."""
+    """Max loan = lowest of NCF / (DSCR x k), NOI / DY, LTV x NOI / cap. Returns each test and the binding one.
+    Each test and the max loan are floored at $0 (negative cash flow supports no debt), so the gap never exceeds the balloon."""
     with np.errstate(divide="ignore", invalid="ignore"):
         dscr_loan = np.asarray(ncf, float) / (np.asarray(dscr_min, float) * np.asarray(k, float))
         dy_loan = np.asarray(noi, float) / np.asarray(dy_min, float)
@@ -67,8 +69,10 @@ def max_loan(ncf, noi, dscr_min, k, dy_min, ltv_max, cap):
     idx = filled.argmin(axis=0)
     ml = np.take_along_axis(filled, idx[None], 0)[0]
     ml = np.where(np.isinf(ml), np.nan, ml)
+    binding = np.where(ml <= 0, NO_DEBT, TESTS[idx])
+    stack, ml = np.maximum(stack, 0), np.maximum(ml, 0)  # NaN stays NaN
     return {"dscr_loan": _out(stack[0]), "dy_loan": _out(stack[1]), "ltv_loan": _out(stack[2]),
-            "value": _out(np.broadcast_to(value, ml.shape)), "max_loan": _out(ml), "binding": _out(TESTS[idx]) if np.ndim(ml) else str(TESTS[idx])}
+            "value": _out(np.broadcast_to(value, ml.shape)), "max_loan": _out(ml), "binding": _out(binding) if np.ndim(ml) else str(binding)}
 
 
 def refi_gap(balloon_amt, max_loan_amt, cost_pct):

@@ -129,10 +129,15 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Answer sentence (rgr/export.py `answer_sentence`): for DSCR-bound loans it quotes today's coverage (current NCF / current debt service, same figure as hidden stress), e.g. 3 Park Avenue "today's cash flow covers 0.36x of debt service (a new lender needs 1.42x)"; debt-yield and LTV versions quote NOI / balloon and balloon / implied value.
 - No engine or screen numbers changed (no data or results file touched). Tests: tests/test_loan_detail_layout.py (5) plus updated Loan detail tests; 82 pass, ruff clean.
 
+## Max loan floor and gap cap (Nick approved, 2026-12-06)
+- rgr/engine.py `max_loan`: each sizing test and the max loan are floored at $0; when all are $0 or less the binding test reads "None: cash flow can't support any debt" (engine.NO_DEBT), gap = balloon, gap % = 100%. Break-even note: "Cash flow can't support any debt; no rate closes the gap". Flows through the engine to results files, Screen, Home, Market view, CSV, PDF, Private loan, both NOI bases and the median-hurdle toggle (checked all four basis/hurdle combinations: min max loan $0, max gap % 100%, 22 no-debt loans). Methods sizing line updated.
+- Re-ran results. Latest: Projected 3,551 loans with a gap, total $32.92bn (was $33.03bn, -$106.9M); Flat 3,952 loans, $33.37bn (was $33.48bn, -$111.7M). Loan counts unchanged; only the 22 negative-cash-flow ranked loans moved. 2023 snapshot: -$46.3M flat, -$48.2M projected (14 loans).
+- Backtest unchanged: outputs/qa/backtest.md byte-identical; flags, outcomes and bands identical (flag is gap > 0; those loans stay above 0).
+- base_case.md, projected_noi.md and all five deliverables drafts updated ($32.9bn, $33.4bn, $9.6bn by 2028; binding DSCR 3,328 / LTV 197 / debt yield 4 / no debt 22). 83 tests pass, ruff clean.
+
 ## Needs Nick
-- 22 ranked loans have negative cash flow, so the engine sizes a negative max loan and the gap exceeds the balloon (gap % above 100%). Loan detail now shows max loan $0 and its sentence says cash flow can't support any debt, but the gap number (and the Screen table's max loan and gap) are unchanged because you said no numbers may change. Say if you want the gap capped at the balloon and max loan floored at $0 everywhere. These loans sort to the top by gap %, so one of them is the first loan Loan detail opens on.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 Loan detail cleanup commit: `git push origin main` from the project folder (earlier 2026-12-06 commits are pushed).
+- Push the 2026-12-06 Loan detail cleanup and max-loan floor commits: `git push origin main` from the project folder.
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
 - Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.
