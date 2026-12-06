@@ -40,9 +40,9 @@ def results(label="latest", hurdle_basis="limit", noi_basis="flat"):
     return r
 
 
-def hurdle_basis(where=st.sidebar):
-    """The 'Typical lender (median hurdles)' toggle, shared by Screen and Loan detail."""
-    on = where.toggle(MEDIAN_TOGGLE, key="median_hurdles", help=MEDIAN_HELP)
+def hurdle_basis(where=st.sidebar, key="median_hurdles"):
+    """The 'Typical lender (median hurdles)' toggle, shared by Screen and Loan detail (keyed per loan there)."""
+    on = where.toggle(MEDIAN_TOGGLE, key=key, help=MEDIAN_HELP)
     return "median" if on else "limit"
 
 

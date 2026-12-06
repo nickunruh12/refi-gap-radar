@@ -28,6 +28,55 @@ def _pct(x, d=2):
     return "not found" if pd.isna(x) else f"{x * 100:.{d}f}%"
 
 
+NO_DEBT = "cash flow can't support any debt"
+WHEN = {"maturity": "at maturity", "ARD": "at the ARD", "post-modification maturity": "at the modified maturity"}
+
+
+def max_loan_text(v):
+    """Max new loan for display: never negative (negative NCF sizes a negative loan in the engine)."""
+    return "not found" if pd.isna(v) else f"$0.00M ({NO_DEBT})" if v <= 0 else _money(v)
+
+
+def answer_sentence(r):
+    """One plain-English answer for a result row (loan fields + refi.run output)."""
+    g = r.get
+    date = f"{pd.Timestamp(g('test_date')):%Y-%m-%d}"
+    when = f"{WHEN.get(g('test_basis'), 'at the test date')} on {date}"
+    bal, gap, mx = g("balloon"), g("gap"), g("max_loan")
+    if not bal or bal <= 0:
+        return f"Nothing to refinance: the loan fully amortizes before {date}."
+    if mx <= 0:
+        return (f"Can't refinance: {NO_DEBT} {when}. Cash flow at the test date is ${g('ncf_at_test') / 1e6:,.1f}M "
+                f"against a ${bal / 1e6:,.1f}M balloon.")
+    if gap <= 0:
+        return (f"Refinances: a lender could size ${mx / 1e6:,.1f}M {when}, ${-gap / 1e6:,.1f}M more than the "
+                f"${bal / 1e6:,.1f}M balloon after closing costs.")
+    limit = {
+        "DSCR": "Debt service coverage limits the new loan" + (
+            f"; today's cash flow covers {g('dscr_now'):.2f}x of debt service (a new lender needs {g('dscr_min'):.2f}x)."
+            if pd.notna(g("dscr_now")) else f" (a new lender needs {g('dscr_min'):.2f}x)."),
+        "Debt yield": f"Debt yield limits the new loan; NOI at the test date is {g('noi_at_test') / bal:.1%} of the balloon "
+                      f"(lender needs {g('dy_min'):.1%}).",
+        "LTV": f"Loan-to-value limits the new loan; the balloon is {bal / g('value'):.0%} of the implied value of "
+               f"${g('value') / 1e6:,.1f}M (lender maximum {g('ltv_max'):.0%}).",
+    }.get(g("binding"), "")
+    return f"Can't refinance: short ${gap / 1e6:,.1f}M ({g('gap_pct'):.0%} of the balloon) {when}. {limit}".strip()
+
+
+def card_cells(r):
+    """Result card: (label, value, note, color) for balloon, max new loan, refi gap, binding test, break-even."""
+    gap = r.get("gap")
+    be = refi.break_even_text(r)
+    gap_cell = (("Refi gap", f"${gap / 1e6:,.1f}M", f"{r.get('gap_pct'):.1%} of the balloon", "red") if gap > 0
+                else ("Refi gap", "Refinances", f"${-gap / 1e6:,.1f}M to spare", "green"))
+    mx = r.get("max_loan")
+    return [("Balloon at test date", f"${r.get('balloon') / 1e6:,.1f}M", f"{pd.Timestamp(r.get('test_date')):%Y-%m-%d}", None),
+            ("Max new loan", "$0.0M" if mx <= 0 else f"${mx / 1e6:,.1f}M", NO_DEBT if mx <= 0 else "", None),
+            gap_cell,
+            ("Binding test", r.get("binding"), "", None),
+            ("Break-even all-in rate", "n/a" if be.startswith("n/a") else be, be.removeprefix("n/a: ") if be.startswith("n/a") else "", None)]
+
+
 def loan_rows(r):
     """(label, value, source) lines for one result row (Series or dict). Shared by the PDF and the detail page."""
     g = r.get
@@ -46,7 +95,7 @@ def loan_rows(r):
         ("All-in rate", _pct(g("all_in"), 3), "index + spread, monthly-pay basis"),
         ("Hurdles", f"DSCR {g('dscr_min'):.2f}x / DY {_pct(g('dy_min'))} / LTV {_pct(g('ltv_max'), 1)} / cap {_pct(g('cap'))}", g("hurdle_source") or ""),
         ("Max loan by DSCR / DY / LTV", f"{_money(g('dscr_loan'))} / {_money(g('dy_loan'))} / {_money(g('ltv_loan'))}", "NCF/(DSCR x k), NOI/DY, LTV x NOI/cap"),
-        ("Max new loan", _money(g("max_loan")), f"binding test: {g('binding')}"),
+        ("Max new loan", max_loan_text(g("max_loan")), f"binding test: {g('binding')}"),
         ("Refi gap", f"{_money(g('gap'))} ({_pct(g('gap_pct'), 1)} of balloon)", "balloon - max loan x (1 - 1.5% closing costs)"),
         ("Break-even rate", refi.break_even_text(r), g("be_note") or ""),
         ("Gap at +100 / -100 bp", f"{_pct(g('gap_up100'), 1)} / {_pct(g('gap_down100'), 1)}", "rate scenarios"),

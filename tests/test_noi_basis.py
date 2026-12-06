@@ -100,7 +100,7 @@ def test_loan_detail_and_private_show_basis():
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     at.switch_page("pages/2_Loan_detail.py").run()
     assert not at.exception
-    assert any("Refi gap on each NOI basis" in str(m.value) for m in at.markdown)
+    assert any("Flat NOI stress" in str(c.value) for c in at.caption)
     at.switch_page("pages/4_Private_loan.py").run()
     assert not at.exception
     assert any(n.label == "NOI growth to test date (%/yr)" for n in at.number_input)
@@ -115,17 +115,22 @@ def test_pdf_names_basis():
 
 
 def test_history_button_matches_projected_column():
+    """On Flat, the history button fills the projected rate; the result card then matches 'Your changes'."""
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["flat"]).run()
     at.switch_page("pages/2_Loan_detail.py").run()
+    g = next(n for n in at.number_input if n.label == "NOI growth to test date (%/yr)")
+    assert g.value == 0.0
     next(b for b in at.button if b.label == "Fill historical NOI growth").click().run()
     assert not at.exception
-    side = next(d.value for d in at.dataframe if refi.NOI_BASES["projected"] in d.value.columns)
-    gap_row = side[side[""] == "Refi gap"].iloc[0]
-    headline = next(m.value for m in at.metric if m.label == "Refi gap")
-    assert headline == gap_row[refi.NOI_BASES["projected"]]
-    growth_in = next(n.value for n in at.number_input if n.label == "NOI growth to test date (%/yr)") / 100
-    proj = side[side[""] == "NOI growth to test date"].iloc[0][refi.NOI_BASES["projected"]]
-    assert f"{growth_in * 100:.2f}%" == proj
+    r = pd.read_parquet("data/processed/results_latest.parquet").set_index("loan_id")
+    loan = at.selectbox(key="loan_pick").value
+    g = next(n for n in at.number_input if n.label == "NOI growth to test date (%/yr)")
+    assert abs(g.value / 100 - r.growth_proj[loan]) < 1e-12
+    comp = next(d.value for d in at.dataframe if "Your changes" in d.value.columns)
+    mine = comp[comp[""] == "Refi gap"].iloc[0]["Your changes"]
+    shown = card(at, "Refi gap")
+    assert shown == mine or (shown == "Refinances" and mine.startswith("$-"))
 
 
 def test_recomputed_results_drop_stale_projected_columns():
@@ -150,3 +155,13 @@ def test_home_defaults_to_projected():
     assert at.radio(key="noi_basis_w").value == refi.NOI_BASES["projected"]
     r = pd.read_parquet("data/processed/results_latest.parquet").query("bucket == 'ranked'")
     assert at.metric[1].value == f"{int((r.gap_proj > 0).sum()):,}"
+
+
+def card(at, label):
+    """Value shown in the Loan detail result card for `label`."""
+    import re
+    for m in at.markdown:
+        hit = re.search(rf">{re.escape(label)}</div><div[^>]*>([^<]*)<", str(m.value))
+        if hit:
+            return hit.group(1)
+    raise AssertionError(label)

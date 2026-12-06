@@ -52,14 +52,16 @@ def _metric(at, label):
 
 def test_loan_detail_override_changes_result():
     at = _app().run()
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    at.session_state["loan_id"] = r[(r.bucket == "ranked") & (r.binding == "DSCR") & (r.max_loan > 0) & (r.gap > 0)].loan_id.iloc[0]
     at.switch_page("pages/2_Loan_detail.py").run()
-    before = _metric(at, "Max new loan")
-    assert not any("Overrides applied" in str(i.value) for i in at.info)  # untouched widgets = no overrides
+    before = card(at, "Max new loan")
+    assert not any("Your changes" in str(i.value) for i in at.info)  # untouched widgets = no overrides
     dscr = next(n for n in at.number_input if n.label == "Min DSCR (x)")
     dscr.set_value(1.0).run()
     assert not at.exception
-    assert _metric(at, "Max new loan") != before
-    assert any("Overrides applied" in str(i.value) for i in at.info)
+    assert card(at, "Max new loan") != before
+    assert any("Your changes" in str(i.value) and "Min DSCR" in str(i.value) for i in at.info)
 
 
 def test_private_loan_manual_entry_runs():
@@ -115,3 +117,13 @@ def test_bucket_tabs_follow_filters_except_flags_and_bands():
     at.sidebar.multiselect[0].select("OF").run()
     assert len(at.dataframe[1].value) == (d.ptype == "OF").sum()
     assert len(at.dataframe[2].value) == ((r.bucket == "insufficient data") & (r.ptype == "OF")).sum()
+
+
+def card(at, label):
+    """Value shown in the Loan detail result card for `label`."""
+    import re
+    for m in at.markdown:
+        hit = re.search(rf">{re.escape(label)}</div><div[^>]*>([^<]*)<", str(m.value))
+        if hit:
+            return hit.group(1)
+    raise AssertionError(label)

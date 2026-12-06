@@ -89,19 +89,32 @@ def test_page_panel_line_and_growth_row():
     pieces = next(d.value for d in at.dataframe if "Piece (deal #asset)" in d.value.columns)
     assert len(pieces) >= 1 and pieces["Balance ($M)"].notna().all()
     before = _line(at)
-    at.selectbox(key="amort_choice").set_value("full interest-only").run()
+    next(s for s in at.selectbox if s.label == "Amortization").set_value("full interest-only").run()
     assert "full IO" in _line(at) and _line(at) != before
     g = next(n for n in at.number_input if n.label == "NOI growth to test date (%/yr)")
     assert g.key and not g.key.startswith("ovr_")  # main row, not inside Overrides
 
 
 def test_noi_and_test_date_overrides_flow_through():
-    at = _detail()
-    mx = next(m.value for m in at.metric if m.label == "Max new loan")
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    at.session_state["loan_id"] = r[(r.bucket == "ranked") & (r.binding == "DSCR") & (r.max_loan > 0) & (r.gap > 0)].loan_id.iloc[0]
+    at.switch_page("pages/2_Loan_detail.py").run()
+    mx = card(at, "Max new loan")
     noi = next(n for n in at.number_input if n.label == "Today's NOI ($)")
     noi.set_value(noi.value * 2).run()
-    assert not at.exception and next(m.value for m in at.metric if m.label == "Max new loan") != mx
+    assert not at.exception and card(at, "Max new loan") != mx
     td = next(d for d in at.date_input if d.label == "Test date")
     td.set_value(td.value + pd.DateOffset(years=3)).run()
     assert not at.exception
     assert any("test date override" in str(v) for d in at.dataframe for v in d.value.astype(str).to_numpy().ravel())
+
+
+def card(at, label):
+    """Value shown in the Loan detail result card for `label`."""
+    import re
+    for m in at.markdown:
+        hit = re.search(rf">{re.escape(label)}</div><div[^>]*>([^<]*)<", str(m.value))
+        if hit:
+            return hit.group(1)
+    raise AssertionError(label)
