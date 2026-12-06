@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import ai, cohort, export, flags, private, refi
+from rgr import ai, cohort, export, flags, growth, private, refi
 from rgr.filters import PTYPES
 
 ui.header("Private loan", "Test one loan you hold with the same engine and defaults used for the public universe.")
@@ -127,6 +127,19 @@ tenants["sf"] = tenants.sf.map(num).astype(float)
 tenants["annual_rent"] = tenants.annual_rent.map(num).astype(float)
 tenants = st.data_editor(tenants[["name", "sf", "lease_expiration", "annual_rent"]], num_rows="dynamic", width="stretch")
 
+st.subheader("NOI growth to test date")
+zm = ui.zip_map()
+hit = zm[zm.zip == str(zip_ or "").zfill(5)[:5]]
+loc = pd.DataFrame({"ptype": [ptype], "cbsa": [hit.cbsa.iloc[0] if len(hit) else None], "state": [(state or "").upper() or None]})
+hist_g, hist_level, hist_n = growth.private_growth(loc, *ui.growth_inputs()) if ptype else (0.0, "not found", 0)
+g1, g2 = st.columns([1, 3])
+if g1.button("Fill historical NOI growth", help="Median same-store NOI growth for this type and metro, measured in the filings, winsorized within type (history, not a forecast). Same rate as the Projected NOI basis on public loans."):
+    st.session_state.private_growth = hist_g * 100
+st.session_state.setdefault("private_growth", 0.0)
+p_growth = g1.number_input("NOI growth to test date (%/yr)", step=0.5, key="private_growth")
+g2.caption(f"Historical same-store NOI growth for this type and location: {hist_g * 100:.2f}%/yr ({hist_level}, {hist_n} loans). "
+           "0 = Flat (stress), today's NOI held to the test date. Labeled history, not forecast." if ptype else "Choose a property type to see the historical rate.")
+
 missing = [k for k, ok in confirmed.items() if not ok]
 balance_ok = bool(cur_bal) or bool(orig_bal)
 ready = not missing and balance_ok and ptype and zip_ and orig and mat and coupon and noi
@@ -139,11 +152,11 @@ if st.button("Run refi test", type="primary", disabled=not ready):
          "noi": noi, "reserves": reserves, "other_debt": other, "value": value, "nra": nra, "units": units, "revenue": revenue,
          "tenants": [{"name": t["name"], "sf": t["sf"], "exp": t["lease_expiration"]} for _, t in top.iterrows()]}
     d = private.build_loan(f, ui.ASOF, ui.zip_map())
-    res = refi.run(d, ui.calibration(), ui.ASOF)
+    res = refi.run(d, ui.calibration(), ui.ASOF, overrides={"noi_growth": (p_growth or 0.0) / 100})
     fl = flags.compute(d.assign(rev_sec=float("nan")), res).iloc[0]
     x = {**d.iloc[0].to_dict(), **res.iloc[0].to_dict(), "flags": fl["flags"], "noi_source": noi_note,
          "ncf_ratio_source": f"NOI less reserves ${reserves or 0:,.0f}; before TI/LC", "whole_bal_method": d.bal_source.iloc[0],
-         "deals": "private", "city": ""}
+         "deals": "private", "city": "", "noi_basis": refi.growth_label((p_growth or 0.0) / 100, hist_g, hist_level, hist_n)}
     st.session_state.private_result = x
 
 x = st.session_state.get("private_result")

@@ -8,7 +8,8 @@ import ui
 from rgr.filters import PTYPES
 
 ui.header("Market view", "Where the refinance gap sits, by vintage and coupon, and when it comes due.")
-r = ui.results()
+noi_basis = ui.noi_basis(st)
+r = ui.results(noi_basis=noi_basis)
 ranked = r[r.bucket == "ranked"].copy()
 types = st.multiselect("Property type", sorted(ranked.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
 if types:

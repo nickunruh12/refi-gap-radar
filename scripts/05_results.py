@@ -3,6 +3,8 @@
 Usage: python scripts/05_results.py LABEL ASOF [--backtest]
 Writes data/processed/calibration_<LABEL>.parquet and data/processed/results_<LABEL>.parquet
 (one row per non-excluded loan: loan fields + refi result + flags).
+Refi results are stored on both NOI bases: flat (today's NOI held to the test date) and, with suffix _proj, projected
+(today's NOI grown to the test date at growth_proj = hist_growth winsorized within type; Nick 2026-12-06).
 """
 import sys
 from pathlib import Path
@@ -11,7 +13,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rgr import calibrate, flags, refi
+from rgr import calibrate, flags, growth, refi
 
 KEEP = ["loan_id", "deal", "deals", "pieces", "asset", "structure", "name", "address", "city", "state", "zip", "county", "cbsa", "cbsa_title",
         "ptype", "ptype_source", "nprops", "orig_date", "orig_amt", "orig_term", "io_term", "amort_term", "io_full", "amort_assumed",
@@ -22,7 +24,10 @@ KEEP = ["loan_id", "deal", "deals", "pieces", "asset", "structure", "name", "add
         "hist_growth_level", "hist_growth_n", "piece_ds", "piece_ds_method", "implied_whole_ds", "dscr_sec_ncf", "dscr_recent_noi",
         "dscr_recent_ncf", "occ", "nra", "units", "year_built", "status", "ss_transfer", "ss_return", "modified", "defeased",
         "partial_defeasance", "liq_code", "liq_date", "bucket", "bucket_reason", "filing_date", "accession", "cik", "asof",
-        "ten1", "ten1_exp", "ten1_sf", "ten2", "ten2_exp", "ten2_sf", "ten3", "ten3_exp", "ten3_sf", "group"]
+        "growth_proj", "ten1", "ten1_exp", "ten1_sf", "ten2", "ten2_exp", "ten2_sf", "ten3", "ten3_exp", "ten3_sf", "group"]
+
+PROJ = ["noi_at_test", "ncf_at_test", "max_loan", "binding", "gap", "gap_pct", "band", "be_rate", "be_note", "gap_up100",
+        "gap_down100", "gap_today", "f_refi_gap", "why_refi_gap"]
 
 
 def main(label, asof, backtest=False):
@@ -30,14 +35,19 @@ def main(label, asof, backtest=False):
     cal = calibrate.calibrate(loans, asof)
     cal.to_parquet(ROOT / f"data/processed/calibration_{label}.parquet", index=False)
     scope = loans[loans.bucket.isin(["ranked", "distressed"])].reset_index(drop=True)
+    scope["growth_proj"] = growth.projected_growth(scope, growth.winsor_bounds(scope[scope.bucket == "ranked"]))
     res = refi.run(scope, cal, asof, backtest=backtest)
     fl = flags.compute(scope, res)
-    out = pd.concat([scope[KEEP], res.drop(columns="loan_id"), fl.drop(columns="loan_id")], axis=1)
-    rest = loans[loans.bucket == "insufficient data"][KEEP]
+    proj = refi.run(scope, cal, asof, backtest=backtest, overrides={"noi_growth": scope.growth_proj.to_numpy()})
+    proj = pd.concat([proj, flags.compute(scope, proj)[["f_refi_gap", "why_refi_gap"]]], axis=1)[PROJ].add_suffix("_proj")
+    out = pd.concat([scope[KEEP], res.drop(columns="loan_id"), fl.drop(columns="loan_id"), proj], axis=1)
+    rest = loans[loans.bucket == "insufficient data"].reindex(columns=KEEP)
     out = pd.concat([out, rest], ignore_index=True)
     out.to_parquet(ROOT / f"data/processed/results_{label}.parquet", index=False)
     r = out[out.bucket == "ranked"]
-    print(label, "loans", len(out), "ranked", len(r), "gap>0", int((r.gap > 0).sum()), r.band.value_counts().to_dict())
+    for sfx in ("", "_proj"):
+        g = r[r["gap" + sfx] > 0]
+        print(label, sfx or "_flat", "ranked", len(r), "gap>0", len(g), f"total gap ${g['gap' + sfx].sum() / 1e9:.1f}bn", r["band" + sfx].value_counts().to_dict())
 
 
 if __name__ == "__main__":

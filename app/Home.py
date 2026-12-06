@@ -4,12 +4,13 @@ import ui
 
 ui.header("Refi Gap Radar", "Which CMBS loans cannot refinance at maturity, by how much, and why: every public conduit loan tested against forward rates and today's lending standards.")
 
-r = ui.results()
+basis = ui.noi_basis(st)
+r = ui.results(noi_basis=basis)
 ranked = r[r.bucket == "ranked"]
 gap = ranked[ranked.gap > 0]
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Loans ranked", f"{len(ranked):,}", help="Active loans with financials, outside defeasance, co-op and the distressed bucket")
-c2.metric("With a refi gap (forward base case)", f"{len(gap):,}")
+c2.metric(f"With a refi gap (forward base case, {basis} NOI)", f"{len(gap):,}")
 c3.metric("Total gap", f"${gap.gap.sum() / 1e9:,.1f}bn", help="Balloon minus max new loan net of 1.5% closing costs, summed over loans with a gap")
 c4.metric("Balloons of gap loans", f"${gap.balloon.sum() / 1e9:,.1f}bn")
 st.caption(f"Separate buckets, not ranked: {int((r.bucket == 'distressed').sum()):,} already distressed, "

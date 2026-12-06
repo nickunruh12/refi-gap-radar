@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from rgr.flags import CONTEXT_NAMES, FLAG_NAMES
 
-NAMES = {**FLAG_NAMES, **CONTEXT_NAMES}
+NAMES = {**FLAG_NAMES, **CONTEXT_NAMES, "f_refi_gap": "Refi gap (flat NOI)", "f_refi_gap_proj": "Refi gap (projected NOI)"}
 
 ASOF = pd.Timestamp("2023-12-29")
 CLEAN = {"2", "5", "8", "9"}
@@ -119,6 +119,51 @@ def metrics(b, flag):
                 "lift": hit_rate / base if base else np.nan, "recall": recall}
 
 
+BASES = ["f_refi_gap", "f_refi_gap_proj"]
+
+
+def two_by_two(d):
+    """Went bad vs not, for each basis's refi-gap flag."""
+    rows = {}
+    for f in BASES:
+        x = d[f].fillna(False).astype(bool)
+        rows[NAMES[f]] = {"flagged, went bad": int((x & d.bad).sum()), "flagged, did not": int((x & ~d.bad).sum()),
+                          "not flagged, went bad": int((~x & d.bad).sum()), "not flagged, did not": int((~x & ~d.bad).sum())}
+    return pd.DataFrame(rows).T.to_markdown()
+
+
+def noi_basis_section(b, obs, tested, unknown, late, fmt, pct, order):
+    """Refi-gap flag on the flat and projected NOI bases (Nick 2026-12-06), same observed loans for both."""
+    a = pd.DataFrame([metrics(obs, f) for f in BASES]); t = pd.DataFrame([metrics(tested, f) for f in BASES])
+    t2 = tested.assign(bad=tested.bad & ~late[tested.index])
+    lates = {NAMES[f]: f"{metrics(t2, f)['lift']:.2f}x" for f in BASES}
+    bnd = []
+    if len(unknown):
+        hi = pd.concat([tested, unknown.assign(bad=True)]); lo = pd.concat([tested, unknown.assign(bad=False)])
+        bnd = [f"Bounds for the {len(unknown)} unknown loans (test date passed): " + "; ".join(
+            f"{NAMES[f]} lift {min(x := (metrics(lo, f)['lift'], metrics(hi, f)['lift'])):.2f}x-{max(x):.2f}x" for f in BASES) + ".", ""]
+    bands_p = tested.groupby("band_proj").agg(loans=("loan_id", "size"), bad_rate=("bad", "mean")).reindex(order)
+    def win(df):
+        lift, rec = df.set_index("flag").lift, df.set_index("flag").recall
+        return (f"lift {lift.idxmax()} ({lift.max():.2f}x vs {lift.min():.2f}x); "
+                f"share of bad loans caught {rec.idxmax()} ({rec.max():.1%} vs {rec.min():.1%})")
+    return ["## Refi gap on each NOI basis: flat vs projected", "",
+            ("Flat = today's NOI held to the test date (the app default). Projected = today's NOI grown to the test date at the "
+            "historical same-store growth measured only in the Dec 2023 filings (latest financials end 2023-10-31; type x CBSA, "
+            "else type x state, else type national, min 10 loans), winsorized at the 5th / 95th percentile within type using the "
+            "Dec 2023 ranked loans only (outputs/qa/projected_noi.md). No data after 2023-12-29 enters the growth rate. One "
+            "loan's property type was backfilled from a later filing (type only). Same observed loans on both bases; nothing tuned."), "",
+            "All observed loans:", "", fmt(a), "", two_by_two(obs), "",
+            f"Maturity test (test date passed by Nov 2026, {len(tested):,} loans):", "", fmt(t), "", two_by_two(tested), "",
+            *bnd,
+            "Late-payoff sensitivity (payoffs more than 31 days after the test date counted clean), refi-gap lift on matured loans: "
+            + ", ".join(f"{k} {v}" for k, v in lates.items()) + ".", "",
+            "Bad rate by projected-basis band (test date passed):", "", pct(bands_p), "",
+            "Which basis predicted better: all observed loans, " + win(a) + ". Maturity test, " + win(t) + ". "
+            f"On matured loans the two bases differ by {abs(int(t.flagged.diff().iloc[1]))} flagged and {abs(int(t.hits.diff().iloc[1]))} bad loans "
+            "out of " + f"{len(tested):,}" + ": too few to call a winner there.", ""]
+
+
 def main():
     R = pd.read_parquet(ROOT / "data/processed/results_2023.parquet")
     R = R[R.bucket == "ranked"].copy()
@@ -168,12 +213,15 @@ def main():
                   "All unknown clean:", "", fmt(pd.DataFrame([metrics(lo, f) for f in HEADLINE]))]
     else:
         bounds = ["", "No loan whose test date passed is still unknown, so no bounds are needed."]
-    beat = allm[allm.hit_rate <= allm.base_rate_unflagged].flag.tolist() + [f + " (test date passed)" for f in tm[tm.hit_rate <= tm.base_rate_unflagged].flag]
+    beat_p = [f"Refi gap (projected NOI){w}" for w, d in [("", obs), (" (test date passed)", tested)]
+              if (m := metrics(d, "f_refi_gap_proj"))["hit_rate"] <= m["base_rate_unflagged"]]
+    beat = beat_p + allm[allm.hit_rate <= allm.base_rate_unflagged].flag.tolist() + [f + " (test date passed)" for f in tm[tm.hit_rate <= tm.base_rate_unflagged].flag]
     n_res = int(b.resolved_from_edgar.sum())
     rc = pd.read_csv(ROOT / "outputs/qa/maturity_resolution.csv").resolution.value_counts()
     res_counts = ", ".join(f"{k} {v}" for k, v in rc.items())
     t2 = tested.assign(bad=tested.bad & ~late[tested.index])
     late_lift = metrics(t2, "f_refi_gap")["lift"]
+    basis_md = noi_basis_section(b, obs, tested, unknown, late, fmt, pct, order)
     md = ["# Backtest: flagged as of Dec 2023, outcomes tracked through Nov 2026", "",
           "Flags computed with data known on 2023-12-29: Dec 2023 filings, the 2023-12-29 Treasury curve (forward rates), SOFR spot 2023-12-29 held flat for floating loans (labeled), and hurdles calibrated on loans originated in the 12 months before 2023-12-29. Nothing was tuned after seeing outcomes.", "",
           "Outcome (bad) = after 2023-12-29: special servicing transfer, 60+ days delinquent or non-performing matured (status 2/3/5), matured or past ARD and still outstanding (including loans paid off more than 31 days after the test date), modification or extension, or left the pool by disposition / liquidation / DPO (codes 3/6/7). Codes from the SEC EDGAR ABS XML Technical Specification v1.4 (eis_ABS_CMBSAssetData.xsd).", "",
@@ -184,6 +232,7 @@ def main():
           f"These are the loans for which the refinance test has actually happened. The first run left 185 of them unobserved. Most were a reading error: the latest filing still lists them with a payoff code but a blank balance, and the old rule treated a blank balance as missing before checking the code (fixed). Every one of the 185 was also checked in its deal's own ABS-EE filings for the last month it appears and the month after (outputs/qa/maturity_resolution.csv, one accession per loan: {res_counts}); the two sources agree, and {n_res} loans could only be settled from that check. {int((late & b.tested).sum())} loans paid off more than 31 days after their test date and count as bad (matured unpaid until the payoff); counted clean instead, refi-gap lift would be {late_lift:.2f}x.", "",
           fmt(tm)] + bounds + ["",
           "## Bad rate by refi-gap band (Dec 2023 base case)", "", "All observed:", "", pct(bands), "", "Test date passed:", "", pct(bands_t), "",
+          *basis_md,
           "## Context: rollover (not predictive in backtest)", "", fmt(ctx, index=True), "",
           "## Definitions", "", "- Hit rate = bad outcomes among flagged loans. Base rate = bad outcomes among loans without that flag. Lift = hit rate / base rate. Recall = share of all bad outcomes that carried the flag in Dec 2023.",
           "- Loans that left the pool with no liquidation code count as clean when the payoff date is on or before the test date (labeled 'clean (inferred)').", "",

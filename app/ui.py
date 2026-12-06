@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from rgr import flags, refi
+from rgr import flags, growth, refi
 from rgr.export import DISCLAIMER
 from rgr.flags import FLAG_NAMES
 
@@ -24,12 +24,12 @@ MEDIAN_HELP = ("Default sizes each loan at the lender's limit: 10th-percentile D
 
 
 @st.cache_data(show_spinner=False)
-def results(label="latest", hurdle_basis="limit"):
+def results(label="latest", hurdle_basis="limit", noi_basis="flat"):
     r = pd.read_parquet(ROOT / f"data/processed/results_{label}.parquet")
-    if hurdle_basis != "limit":  # re-run the refi test and flags with median hurdles (vectorized, well under a second)
+    if hurdle_basis != "limit" or noi_basis != "flat":  # re-run the refi test and flags (vectorized, well under a second)
         scope = r.bucket.isin(["ranked", "distressed"])
         loans = r[scope].reset_index(drop=True)
-        res = refi.run(loans, calibration(label), ASOF, hurdle_basis=hurdle_basis)
+        res = refi.run(loans, calibration(label), ASOF, hurdle_basis=hurdle_basis, overrides=refi.basis_overrides(loans, noi_basis))
         fl = flags.compute(loans, res)
         new = pd.concat([res.drop(columns="loan_id"), fl.drop(columns="loan_id")], axis=1)
         new.index = r.index[scope]
@@ -45,9 +45,35 @@ def hurdle_basis(where=st.sidebar):
     return "median" if on else "limit"
 
 
+def noi_basis(where=st.sidebar):
+    """'NOI basis' toggle shared by Home, Screen and Market view. Kept in a plain session key so it survives visiting a
+    page without the widget (Streamlit drops widget state there). Shows the active basis as a caption."""
+    keys = list(refi.NOI_BASES)
+    if "noi_basis_w" not in st.session_state:
+        st.session_state["noi_basis_w"] = refi.NOI_BASES[st.session_state.get("noi_basis", "flat")]
+    pick = where.radio("NOI basis", list(refi.NOI_BASES.values()), key="noi_basis_w",
+                       help="Flat (stress): today's NOI held to the test date. Projected: today's NOI grown to the test "
+                            "date at the historical same-store NOI growth for the loan's type and metro (history, not a forecast).")
+    basis = keys[list(refi.NOI_BASES.values()).index(pick)]
+    st.session_state["noi_basis"] = basis
+    st.caption(basis_caption(basis))
+    return basis
+
+
+def basis_caption(basis):
+    return f"NOI basis: {refi.NOI_BASES[basis]}, {refi.NOI_BASIS_NOTES[basis]}."
+
+
 @st.cache_data(show_spinner=False)
 def calibration(label="latest"):
     return pd.read_parquet(ROOT / f"data/processed/calibration_{label}.parquet")
+
+
+@st.cache_data(show_spinner=False)
+def growth_inputs(label="latest"):
+    """Stored growth table and the winsorizing bounds of the Projected basis, for loans not in the data (private path)."""
+    r = results(label)
+    return pd.read_parquet(ROOT / f"data/processed/growth_{label}.parquet"), growth.winsor_bounds(r[r.bucket == "ranked"])
 
 
 @st.cache_data(show_spinner=False)
@@ -134,4 +160,4 @@ def dataframe(df, **kw):
     return st.dataframe(blank(df), **kw)
 
 
-__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "bucket_table", "calibration", "dataframe", "footer", "header", "hurdle_basis", "m", "p", "results", "table", "zip_map"]
+__all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "bucket_table", "calibration", "dataframe", "footer", "header", "hurdle_basis", "m", "noi_basis", "p", "results", "table", "zip_map"]

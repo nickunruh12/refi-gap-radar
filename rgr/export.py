@@ -37,6 +37,7 @@ def loan_rows(r):
         ("Balloon at test date", _money(g("balloon")), "balance amortized to the test date from remaining IO and amortization"),
         ("NOI for the test", _money(g("noi_at_test")), g("noi_source") or ""),
         ("NCF for the test", _money(g("ncf_at_test")), g("ncf_ratio_source") or "NOI less reserves"),
+        ("NOI basis", g("noi_basis") or "Flat (stress): today's NOI held to the test date", "growth from the snapshot to the test date; history, not a forecast"),
         ("New-loan structure", f"{g('s_rate_type')}, {g('s_term'):.0f}-year, {g('s_amort')}", "like-for-like unless changed"),
         ("Index rate (forward)", _pct(g("index_rate"), 3), "Treasury forward from FRED 2026-12-01 curve, or smoothed SOFR forward 2026-12-02"),
         ("Spread", _pct(g("spread"), 3), g("spread_source") or ""),

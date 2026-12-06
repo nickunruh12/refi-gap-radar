@@ -79,3 +79,34 @@ def grow_to_snapshot(d, asof, tables):
     d["noi_source"] = np.where(last_noi.isna(), "not found",
                                np.where(stale, "estimated, grown from " + when + basis, "reported, period ending " + when))
     return d
+
+
+WINSOR = (0.05, 0.95)
+
+
+def winsor_bounds(ranked):
+    """Projected-basis clip bounds: 5th / 95th percentile of the applied historical rate (hist_growth) across one
+    snapshot's ranked loans, within calibration type. Clipping the applied rate, not the loan-level observations: the
+    rate is a cell median, which winsorizing its inputs would barely move."""
+    x = pd.DataFrame({"ctype": cal_type(ranked.ptype).values, "g": ranked.hist_growth.values})
+    return x.groupby("ctype").g.quantile(list(WINSOR)).unstack().set_axis(["lo", "hi"], axis=1)
+
+
+def projected_growth(d, bounds):
+    """Annual NOI growth from the snapshot to the test date on the Projected basis: hist_growth clipped to its type's bounds."""
+    ct = cal_type(d.ptype)
+    return d.hist_growth.clip(bounds.lo.reindex(ct).to_numpy(), bounds.hi.reindex(ct).to_numpy())
+
+
+def private_growth(d, growth_table, bounds):
+    """One private loan: historical rate from the stored growth table (growth_<label>.parquet), clipped like the public
+    loans. Returns (rate, level, n); (0.0, 'not found', 0) if no level has at least MIN_N loans."""
+    tables = {lvl: t.set_index([c for c in ("ctype", "cbsa", "state") if c in keys])[["median", "size"]]
+              for lvl, keys in [("type x CBSA", ("ctype", "cbsa")), ("type x state", ("ctype", "state")), ("type national", ("ctype",))]
+              for t in [growth_table[growth_table.level == lvl]]}
+    tables["all loans"] = pd.DataFrame({"median": [np.nan], "size": [0]})
+    g, level, n = lookup_growth(d.reset_index(drop=True), tables)
+    if pd.isna(g.iloc[0]):
+        return 0.0, "not found", 0
+    clipped = projected_growth(d.reset_index(drop=True).assign(hist_growth=g), bounds).iloc[0]
+    return float(clipped), level.iloc[0], int(n.iloc[0])

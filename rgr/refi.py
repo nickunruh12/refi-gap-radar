@@ -89,6 +89,26 @@ def base_rates(loans, s, asof, backtest=False):
     return np.where(floating, sofr_fwd, tsy_fwd), np.where(floating, sofr_spot, tsy_spot), t1
 
 
+NOI_BASES = {"flat": "Flat (stress)", "projected": "Projected (historical growth)"}
+NOI_BASIS_NOTES = {"flat": "today's NOI held flat to the test date",
+                   "projected": "today's NOI grown to the test date at historical same-store growth by type and metro "
+                                "(winsorized 5th-95th pct within type; history, not a forecast)"}
+
+
+def growth_label(growth, proj_growth=None, level=None, n=None):
+    """One-line NOI basis label for a result: flat, projected (historical rate) or a manual growth rate."""
+    if not growth:
+        return f"{NOI_BASES['flat']}: {NOI_BASIS_NOTES['flat']}"
+    if proj_growth is not None and abs(growth - proj_growth) < 1e-9:
+        return f"{NOI_BASES['projected']}: {growth * 100:.2f}%/yr ({level}, {n:.0f} loans), estimated, history not forecast"
+    return f"Manual NOI growth {growth * 100:.2f}%/yr to the test date"
+
+
+def basis_overrides(loans, noi_basis):
+    """Overrides that put refi.run on an NOI basis: projected = the loan's growth_proj to the test date."""
+    return {"noi_growth": loans.growth_proj.to_numpy()} if noi_basis == "projected" else {}
+
+
 HURDLE_BASES = {"limit": ("dscr_min", "dy_min", "ltv_max"), "median": ("dscr_median", "dy_median", "ltv_median")}
 
 

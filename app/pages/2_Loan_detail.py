@@ -44,11 +44,12 @@ with st.expander("Overrides (blank = default shown)"):
     shift = o7.number_input("Rate shift (bp)", value=0, step=25)
     gkey = f"growth_{loan_id}"
     st.session_state.setdefault(gkey, 0.0)
-    if o8.button("Fill historical NOI growth", help="Median same-store NOI growth for this type and metro, measured in the filings (history, not a forecast)"):
-        st.session_state[gkey] = round(float(x.hist_growth) * 100, 2) if pd.notna(x.hist_growth) else 0.0
+    if o8.button("Fill historical NOI growth", help="Median same-store NOI growth for this type and metro, measured in the filings, winsorized within type (history, not a forecast). Same rate as the Projected NOI basis."):
+        st.session_state[gkey] = float(x.growth_proj) * 100 if pd.notna(x.growth_proj) else 0.0
     growth = o8.number_input("NOI growth to test date (%/yr)", step=0.5, key=gkey)
     if pd.notna(x.hist_growth):
-        st.caption(f"Historical same-store NOI growth: {x.hist_growth * 100:.2f}%/yr ({x.hist_growth_level}, {x.hist_growth_n:.0f} loans). Labeled history, not forecast.")
+        st.caption(f"Historical same-store NOI growth: {x.hist_growth * 100:.2f}%/yr ({x.hist_growth_level}, {x.hist_growth_n:.0f} loans); "
+                   f"{x.growth_proj * 100:.2f}%/yr after winsorizing within type (the Projected basis rate). Labeled history, not forecast.")
     ov = {"dscr_min": dscr, "dy_min": dy / 100 if dy > 0 else float("nan"), "ltv_max": ltv / 100, "cap": cap / 100,
           "spread": spread / 100, "cost_pct": cost / 100, "rate_shift": shift / 10_000, "noi_growth": growth / 100}
     defaults = {"dscr_min": base.dscr_min, "dy_min": base.dy_min, "ltv_max": base.ltv_max, "cap": base.cap,
@@ -68,7 +69,8 @@ with st.expander("Overrides (blank = default shown)"):
 res = refi.run(row, cal, ui.ASOF, structure, amort, overrides=changed, hurdle_basis=basis)
 fl = flags.compute(row, res, cut_changed).iloc[0]
 cur = res.iloc[0]
-full = {**x.to_dict(), **cur.to_dict(), "flags": fl["flags"]}
+full = {**x.to_dict(), **cur.to_dict(), "flags": fl["flags"],
+        "noi_basis": refi.growth_label(growth / 100, x.growth_proj, x.hist_growth_level, x.hist_growth_n)}
 if changed or cut_changed:
     st.info("Overrides applied: " + ", ".join([*changed, *cut_changed]))
 
@@ -86,6 +88,16 @@ if structure != "like-for-like" or amort != refi.AMORT_CHOICES[0] or changed or 
                          "Default": [ui.p(default_res.all_in, 2), ui.m(default_res.max_loan), ui.m(default_res.gap), ui.p(default_res.gap_pct), default_res.binding],
                          "Your choice": [ui.p(cur.all_in, 2), ui.m(cur.max_loan), ui.m(cur.gap), ui.p(cur.gap_pct), cur.binding]})
     ui.dataframe(comp, hide_index=True)
+
+st.markdown("**Refi gap on each NOI basis** (your structure, hurdles and overrides; only NOI growth to the test date differs)")
+both = {k: refi.run(row, cal, ui.ASOF, structure, amort, overrides={**changed, "noi_growth": g}, hurdle_basis=basis).iloc[0]
+        for k, g in [("flat", 0.0), ("projected", float(x.growth_proj))]}
+ui.dataframe(pd.DataFrame({
+    "": ["NOI growth to test date", "NOI at test date", "Max new loan", "Refi gap", "Gap % of balloon", "Binding test", "Break-even all-in rate"],
+    **{refi.NOI_BASES[k]: [ui.p(g, 2), ui.m(v.noi_at_test), ui.m(v.max_loan), ui.m(v.gap), ui.p(v.gap_pct), v.binding, ui.p(v.be_rate, 2)]
+       for (k, v), g in zip(both.items(), [0.0, x.growth_proj])}}), hide_index=True)
+st.caption(f"Projected: {x.growth_proj * 100:.2f}%/yr for {x.years_to_test:.1f} years ({x.hist_growth_level}, {x.hist_growth_n:.0f} loans), "
+           "estimated, history not forecast. Hidden stress, stale value and NOI at risk use today's NOI on both bases.")
 
 st.subheader("Step by step")
 ui.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
