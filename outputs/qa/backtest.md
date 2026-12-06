@@ -96,6 +96,24 @@ Maturity test (test date passed by Nov 2026, 307 loans):
 | Refi gap (flat NOI)      |                  50 |                 54 |                      56 |                    147 |
 | Refi gap (projected NOI) |                  48 |                 48 |                      58 |                    153 |
 
+Where the bases disagree (bad rate by cell). All observed:
+
+|                |   loans | bad_rate   |
+|:---------------|--------:|:-----------|
+| both bases     |    2172 | 10.4%      |
+| flat only      |     595 | 4.2%       |
+| projected only |     109 | 8.3%       |
+| neither        |    3935 | 4.2%       |
+
+Test date passed:
+
+|                |   loans | bad_rate   |
+|:---------------|--------:|:-----------|
+| both bases     |      95 | 49.5%      |
+| flat only      |       9 | 33.3%      |
+| projected only |       1 | 100.0%     |
+| neither        |     202 | 27.2%      |
+
 Bounds for the 7 unknown loans (test date passed): Refi gap (flat NOI) lift 1.70x-1.75x; Refi gap (projected NOI) lift 1.79x-1.80x.
 
 Late-payoff sensitivity (payoffs more than 31 days after the test date counted clean), refi-gap lift on matured loans: Refi gap (flat NOI) 2.04x, Refi gap (projected NOI) 2.01x.
@@ -109,7 +127,7 @@ Bad rate by projected-basis band (test date passed):
 | 10-25%      |      38 | 42.1%      |
 | over 25%    |      33 | 60.6%      |
 
-Which basis predicted better: all observed loans, lift Refi gap (projected NOI) (2.42x vs 2.08x); share of bad loans caught Refi gap (flat NOI) (58.7% vs 54.9%). Maturity test, lift Refi gap (projected NOI) (1.82x vs 1.74x); share of bad loans caught Refi gap (flat NOI) (47.2% vs 45.3%). On matured loans the two bases differ by 8 flagged and 2 bad loans out of 307: too few to call a winner there.
+Which basis predicted better: all observed loans, lift Refi gap (projected NOI) (2.42x vs 2.08x); share of bad loans caught Refi gap (flat NOI) (58.7% vs 54.9%). Maturity test, lift Refi gap (projected NOI) (1.82x vs 1.74x); share of bad loans caught Refi gap (flat NOI) (47.2% vs 45.3%). On matured loans the two bases differ by 8 flagged and 2 bad loans out of 307: too few to call a winner there. Verdict (all observed loans): Projected predicted better. Loans only the flat basis flags went bad at 4.2% (595 loans) vs 4.2% for loans neither basis flags; loans only the projected basis flags went bad at 8.3% (109 loans).
 
 ## Context: rollover (not predictive in backtest)
 

@@ -112,3 +112,26 @@ def test_pdf_names_basis():
     rows = {k: v for k, v, _ in export.loan_rows({**r, "noi_basis": refi.growth_label(0.02, 0.02, "type x CBSA", 12)})}
     assert rows["NOI basis"].startswith("Projected (historical growth): 2.00%/yr")
     assert export.loan_pdf(r, ASOF)[:4] == b"%PDF"
+
+
+def test_history_button_matches_projected_column():
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    at.switch_page("pages/2_Loan_detail.py").run()
+    next(b for b in at.button if b.label == "Fill historical NOI growth").click().run()
+    assert not at.exception
+    side = next(d.value for d in at.dataframe if refi.NOI_BASES["projected"] in d.value.columns)
+    gap_row = side[side[""] == "Refi gap"].iloc[0]
+    headline = next(m.value for m in at.metric if m.label == "Refi gap")
+    assert headline == gap_row[refi.NOI_BASES["projected"]]
+    growth_in = next(n.value for n in at.number_input if n.label == "NOI growth to test date (%/yr)") / 100
+    proj = side[side[""] == "NOI growth to test date"].iloc[0][refi.NOI_BASES["projected"]]
+    assert f"{growth_in * 100:.2f}%" == proj
+
+
+def test_recomputed_results_drop_stale_projected_columns():
+    import sys
+    sys.path.insert(0, "app")
+    import ui
+    r = ui.results(noi_basis="projected")
+    assert "growth_proj" in r and not [c for c in r if c.endswith("_proj") and c != "growth_proj"]
+    assert "gap_proj" in ui.results()  # flat, limit hurdles: stored columns kept

@@ -116,6 +116,12 @@ None.
 | Atrium Hotel Portfolio 24 Pack      | LO      | nan                                | nan     | 2029-11-06  | -1.80%        | type national       |  502.4 |      544.3 |   41.8 |
 | Rogers (bentonville) Embassy Suites | LO      | Fayetteville-Springdale-Rogers, AR | AR      | 2029-11-06  | -1.80%        | type national       |  502.4 |      544.3 |   41.8 |
 
+### Odd: growth cells below -10%/yr, and excluded loans in the growth tables
+
+The growth tables are built from every loan with both NOI figures, including 1040 loans excluded from the screen (RT 266, MF 190, OF 148, LO 125, SS 102, MH 75, MU 62, IN 39, CH 24, WH 4, OT 4, HC 1). Not changed here (it also feeds the flat basis's stale-NOI growth).
+
+- ALL x CBSA 35620: median -29.21% from 34 loans, of which 24 are excluded from the screen (CH 24); without them: 1.73% (10 loans). Ranked loans on this rate: 18.
+
 ## Snapshot 2023 (as of 2023-12-29), 6,856 ranked loans
 
 ### Headline on each basis
@@ -227,4 +233,10 @@ None.
 | 55 HUDSON YARDS         | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2029-12-06  | -1.95%        | type x CBSA         |  275.9 |      383.7 |  107.8 |
 | 26 Broadway             | OF      | New York-Newark-Jersey City, NY-NJ | NY      | 2032-02-06  | -1.95%        | type x CBSA         |  493.9 |      593.4 |   99.5 |
 | GENERAL MOTORS BUILDING | MU      | New York-Newark-Jersey City, NY-NJ | NY      | 2027-06-09  | -1.06%        | type x CBSA         |  296.5 |      368.5 |   72   |
+
+### Odd: growth cells below -10%/yr, and excluded loans in the growth tables
+
+The growth tables are built from every loan with both NOI figures, including 799 loans excluded from the screen (RT 254, OF 138, LO 113, MF 90, SS 75, MU 51, MH 34, IN 31, CH 8, OT 3, WH 1, HC 1). Not changed here (it also feeds the flat basis's stale-NOI growth).
+
+- ALL x CBSA 35620: median -16.85% from 16 loans, of which 8 are excluded from the screen (CH 8); without them: under 10 loans (8 loans). Ranked loans on this rate: 18.
 

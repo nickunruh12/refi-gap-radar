@@ -27,6 +27,7 @@ MEDIAN_HELP = ("Default sizes each loan at the lender's limit: 10th-percentile D
 def results(label="latest", hurdle_basis="limit", noi_basis="flat"):
     r = pd.read_parquet(ROOT / f"data/processed/results_{label}.parquet")
     if hurdle_basis != "limit" or noi_basis != "flat":  # re-run the refi test and flags (vectorized, well under a second)
+        r = r.drop(columns=[c for c in r if c.endswith("_proj") and c != "growth_proj"])  # stored projected columns are limit-hurdle only
         scope = r.bucket.isin(["ranked", "distressed"])
         loans = r[scope].reset_index(drop=True)
         res = refi.run(loans, calibration(label), ASOF, hurdle_basis=hurdle_basis, overrides=refi.basis_overrides(loans, noi_basis))

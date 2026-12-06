@@ -132,6 +132,15 @@ def two_by_two(d):
     return pd.DataFrame(rows).T.to_markdown()
 
 
+def verdict(c):
+    """One-line answer from the disagreement cells: are the loans only one basis flags riskier than unflagged loans?"""
+    fo, po, ne = c.bad_rate["flat only"], c.bad_rate["projected only"], c.bad_rate["neither"]
+    better = "Projected" if fo <= ne * 1.1 < po else "Flat" if po <= ne * 1.1 < fo else "Neither basis clearly"
+    return (f"Verdict (all observed loans): {better} predicted better. Loans only the flat basis flags went bad at {fo:.1%} "
+            f"({int(c.loans['flat only'])} loans) vs {ne:.1%} for loans neither basis flags; loans only the projected basis flags "
+            f"went bad at {po:.1%} ({int(c.loans['projected only'])} loans).")
+
+
 def noi_basis_section(b, obs, tested, unknown, late, fmt, pct, order):
     """Refi-gap flag on the flat and projected NOI bases (Nick 2026-12-06), same observed loans for both."""
     a = pd.DataFrame([metrics(obs, f) for f in BASES]); t = pd.DataFrame([metrics(tested, f) for f in BASES])
@@ -142,6 +151,10 @@ def noi_basis_section(b, obs, tested, unknown, late, fmt, pct, order):
         hi = pd.concat([tested, unknown.assign(bad=True)]); lo = pd.concat([tested, unknown.assign(bad=False)])
         bnd = [f"Bounds for the {len(unknown)} unknown loans (test date passed): " + "; ".join(
             f"{NAMES[f]} lift {min(x := (metrics(lo, f)['lift'], metrics(hi, f)['lift'])):.2f}x-{max(x):.2f}x" for f in BASES) + ".", ""]
+    def cells(d):
+        f, p = d.f_refi_gap.fillna(False).astype(bool), d.f_refi_gap_proj.fillna(False).astype(bool)
+        c = pd.Series(np.select([f & p, f & ~p, ~f & p], ["both bases", "flat only", "projected only"], "neither"), index=d.index)
+        return d.groupby(c).bad.agg(loans="size", bad_rate="mean").reindex(["both bases", "flat only", "projected only", "neither"])
     bands_p = tested.groupby("band_proj").agg(loans=("loan_id", "size"), bad_rate=("bad", "mean")).reindex(order)
     def win(df):
         lift, rec = df.set_index("flag").lift, df.set_index("flag").recall
@@ -155,13 +168,15 @@ def noi_basis_section(b, obs, tested, unknown, late, fmt, pct, order):
             "loan's property type was backfilled from a later filing (type only). Same observed loans on both bases; nothing tuned."), "",
             "All observed loans:", "", fmt(a), "", two_by_two(obs), "",
             f"Maturity test (test date passed by Nov 2026, {len(tested):,} loans):", "", fmt(t), "", two_by_two(tested), "",
+            "Where the bases disagree (bad rate by cell). All observed:", "", pct(cells(obs)), "", "Test date passed:", "", pct(cells(tested)), "",
             *bnd,
             "Late-payoff sensitivity (payoffs more than 31 days after the test date counted clean), refi-gap lift on matured loans: "
             + ", ".join(f"{k} {v}" for k, v in lates.items()) + ".", "",
             "Bad rate by projected-basis band (test date passed):", "", pct(bands_p), "",
             "Which basis predicted better: all observed loans, " + win(a) + ". Maturity test, " + win(t) + ". "
             f"On matured loans the two bases differ by {abs(int(t.flagged.diff().iloc[1]))} flagged and {abs(int(t.hits.diff().iloc[1]))} bad loans "
-            "out of " + f"{len(tested):,}" + ": too few to call a winner there.", ""]
+            "out of " + f"{len(tested):,}" + ": too few to call a winner there. "
+            + verdict(cells(obs)), ""]
 
 
 def main():

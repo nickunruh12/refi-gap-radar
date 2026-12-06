@@ -68,6 +68,22 @@ def snapshot(label):
     by_sign = pd.DataFrame({
         "loans": r.groupby(r.growth_proj < 0).size(),
         "gap change ($bn)": dgap.groupby(r.growth_proj < 0).sum().div(1e9).round(2)}).rename(index={True: "negative growth", False: "zero or positive growth"})
+    feed = loans[growth.loan_growth(loans).notna()]
+    excl = feed[feed.bucket == "excluded"]
+    cbsa_cells = growth.growth_tables(loans)["type x CBSA"]
+    low = cbsa_cells[cbsa_cells["median"] < -0.10].reset_index()
+    low_rows = []
+    for _, c in low.iterrows():
+        m = feed[(growth.cal_type(feed.ptype) == c.ctype) & (feed.cbsa == c.cbsa)]
+        clean = growth.loan_growth(m[m.bucket != "excluded"]).dropna()
+        low_rows.append(f"- {c.ctype} x CBSA {c.cbsa}: median {PCT(c['median'])} from {int(c['size'])} loans, of which "
+                        f"{int((m.bucket == 'excluded').sum())} are excluded from the screen ({', '.join(f'{k} {v}' for k, v in m[m.bucket == 'excluded'].ptype.value_counts().items())}); "
+                        f"without them: {PCT(clean.median()) if len(clean) >= growth.MIN_N else 'under 10 loans'} ({len(clean)} loans). "
+                        f"Ranked loans on this rate: {int(((growth.cal_type(r.ptype) == c.ctype) & (r.cbsa == c.cbsa) & (r.hist_growth_level == 'type x CBSA')).sum())}.")
+    md_odd = ["### Odd: growth cells below -10%/yr, and excluded loans in the growth tables", "",
+              (f"The growth tables are built from every loan with both NOI figures, including {len(excl)} loans excluded from the screen "
+              f"({', '.join(f'{k} {v}' for k, v in excl.ptype.value_counts().items())}). Not changed here (it also feeds the flat basis's stale-NOI growth)."), "",
+              *(low_rows or ["- none"]), ""]
     md = [f"## Snapshot {label} (as of {r["asof"].iloc[0]:%Y-%m-%d}), {len(r):,} ranked loans", "",
           "### Headline on each basis", "", pd.DataFrame(head).to_markdown(), "",
           (f"Refi-gap flag: {len(both):,} on both bases, {len(flips_off):,} flat only (projected growth closes the gap), "
@@ -83,7 +99,7 @@ def snapshot(label):
           "Annualized growth of recent NOI over securitization NOI, loans with both at least one year apart.", "",
           fmt(meas).to_markdown(), "",
           "### Types with a median applied rate outside -10% to +10%/yr", "", ", ".join(odd) if odd else "None.", "",
-          "### Largest gap increases on the projected basis ($M)", "", top_up.to_markdown(index=False), ""]
+          "### Largest gap increases on the projected basis ($M)", "", top_up.to_markdown(index=False), "", *md_odd]
     return md
 
 

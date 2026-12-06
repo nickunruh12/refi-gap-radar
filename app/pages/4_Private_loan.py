@@ -156,7 +156,7 @@ if st.button("Run refi test", type="primary", disabled=not ready):
     fl = flags.compute(d.assign(rev_sec=float("nan")), res).iloc[0]
     x = {**d.iloc[0].to_dict(), **res.iloc[0].to_dict(), "flags": fl["flags"], "noi_source": noi_note,
          "ncf_ratio_source": f"NOI less reserves ${reserves or 0:,.0f}; before TI/LC", "whole_bal_method": d.bal_source.iloc[0],
-         "deals": "private", "city": "", "noi_basis": refi.growth_label((p_growth or 0.0) / 100, hist_g, hist_level, hist_n)}
+         "deals": "private", "city": "", "noi_growth_used": (p_growth or 0.0) / 100, "noi_basis": refi.growth_label((p_growth or 0.0) / 100, hist_g, hist_level, hist_n)}
     st.session_state.private_result = x
 
 x = st.session_state.get("private_result")
@@ -178,8 +178,10 @@ if x:
                     f"{ncf_after / x['implied_whole_ds']:.2f}x before downtime, TI and LC.")
     st.markdown("**Flags:** " + (x["flags"] or "none"))
     st.subheader("Cohort benchmark (public loans)")
-    r = ui.results()
+    peer_basis = "projected" if x.get("noi_growth_used") else "flat"
+    r = ui.results(noi_basis=peer_basis)
     bm = cohort.benchmark(r[r.bucket == "ranked"], x)
+    st.caption(f"Peers on the {refi.NOI_BASES[peer_basis]} NOI basis (this loan uses NOI growth {ui.p(x.get('noi_growth_used') or 0, 2)}/yr).")
     st.markdown(f"Peers: **{bm['n']} loans** ({bm['level']}). Median peer gap {ui.p(bm['median_gap_pct'])}; "
                 f"{ui.p(bm['share_with_gap'], 0)} of peers have a gap; this loan's gap is above {ui.p(bm['loan_percentile'], 0)} of peers.")
     ui.dataframe(ui.table(bm["peers"].sort_values("gap_pct", ascending=False)), hide_index=True, width="stretch", height=300)

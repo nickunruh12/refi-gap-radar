@@ -99,7 +99,7 @@ def growth_label(growth, proj_growth=None, level=None, n=None):
     """One-line NOI basis label for a result: flat, projected (historical rate) or a manual growth rate."""
     if not growth:
         return f"{NOI_BASES['flat']}: {NOI_BASIS_NOTES['flat']}"
-    if proj_growth is not None and abs(growth - proj_growth) < 1e-9:
+    if proj_growth is not None and abs(growth - proj_growth) < 5e-5:  # within the input display precision (0.01%)
         return f"{NOI_BASES['projected']}: {growth * 100:.2f}%/yr ({level}, {n:.0f} loans), estimated, history not forecast"
     return f"Manual NOI growth {growth * 100:.2f}%/yr to the test date"
 
