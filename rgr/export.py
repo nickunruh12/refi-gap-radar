@@ -16,7 +16,7 @@ def to_csv(df):
 
 def _latin1(text):
     """fpdf core fonts are latin-1 only: fold accents, drop anything else."""
-    t = unicodedata.normalize("NFKD", str(text)).replace("–", "-").replace("—", "-").replace("’", "'")
+    t = unicodedata.normalize("NFKD", str(text)).replace("–", "-").replace("—", "-").replace("’", "'").replace("\u2212", "-").replace("\u2192", "->")
     return t.encode("latin-1", "ignore").decode("latin-1")
 
 
@@ -95,6 +95,16 @@ def sizing_line(r, type_name, basis, overridden=()):
     return f"Sized on DSCR {r['dscr_min']:.2f}x{o('dscr_min')} / {dy} / LTV {r['ltv_max'] * 100:.0f}%{o('ltv_max')} ({why})"
 
 
+def ss_history(r):
+    """Special-servicer transfer and return dates (context line), or None when the loan was never transferred."""
+    t, back = r.get("ss_transfer"), r.get("ss_return")
+    if t is None or pd.isna(t):
+        return None
+    ret = (f"returned {pd.Timestamp(back):%Y-%m-%d}" if back is not None and pd.notna(back) and back >= t
+           else "still with the special servicer")
+    return f"Special servicing history: transferred {pd.Timestamp(t):%Y-%m-%d}, {ret}"
+
+
 def card_cells(r):
     """Result card: (label, value, note, color) for balloon, max new loan, refi gap, binding test, break-even."""
     gap = r.get("gap")
@@ -142,6 +152,14 @@ def loan_pdf(r, asof):
     pdf.cell(0, 8, _latin1(f"Refi Gap Radar: {r.get('name')}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("helvetica", "", 8)
     pdf.cell(0, 5, _latin1(f"Data as of {asof}. Loan {r.get('loan_id')}. Flags: {r.get('flags') or 'none'}"), new_x="LMARGIN", new_y="NEXT")
+    if r.get("scenario_header"):
+        pdf.set_font("helvetica", "B", 10)
+        pdf.cell(0, 6, _latin1(r["scenario_header"]), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("helvetica", "", 8)
+        pdf.multi_cell(0, 4, _latin1(r.get("scenario_line") or ""), new_x="LMARGIN", new_y="NEXT")
+    if ss_history(r):
+        pdf.set_font("helvetica", "", 8)
+        pdf.multi_cell(0, 4, _latin1(ss_history(r)), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
     for label, value, source in loan_rows(r):
         pdf.set_font("helvetica", "B", 8)

@@ -82,10 +82,10 @@ def test_switching_loans_never_carries_overrides(ranked):
     _ni(at, "Today's NOI ($)").set_value(-1_200_000.0).run()
     _ni(at, "Min DSCR (x)").set_value(2.0).run()
     _ni(at, "Rate shock (bp)").set_value(100).run()
-    assert at.header[0].value == "Results - User Override Scenario Shown" and "Today's NOI" in _scenario(at)
+    assert at.header[0].value == "Results - User Override Scenario" and "Today's NOI" in _scenario(at)
     at.selectbox(key="loan_pick").set_value(b).run()
     assert not at.exception
-    assert at.header[0].value == "Results - Default Scenario Shown"  # nothing carried to the new loan
+    assert at.header[0].value == "Results - Default Scenario"  # nothing carried to the new loan
     noi_b = ranked.set_index("loan_id").noi_test[b]
     assert abs(_ni(at, "Today's NOI ($)").value - noi_b) < 1
     assert not _comp(at)
@@ -98,12 +98,12 @@ def test_reset_to_defaults(ranked):
     _ni(at, "Rate shock (bp)").set_value(200).run()
     assert card(at, "Refi gap") != default_gap
     next(b for b in at.button if b.label == "Reset to defaults").click().run()
-    assert not at.exception and card(at, "Refi gap") == default_gap and at.header[0].value.endswith("Default Scenario Shown")
+    assert not at.exception and card(at, "Refi gap") == default_gap and at.header[0].value.endswith("Default Scenario")
 
 
 def test_section_order_and_plain_labels(ranked):
     at = _detail()
-    assert [h.value for h in at.header] == ["Results - Default Scenario Shown"]
+    assert [h.value for h in at.header] == ["Results - Default Scenario"]
     assert [s.value for s in at.subheader] == ["Existing loan", "Refinance assumptions", "Details"]
     assert any(str(m.value).startswith(("Can't refinance", "Refinances", "Nothing to refinance")) for m in at.markdown)
     assert any("Flat NOI stress" in str(c.value) for c in at.caption)
@@ -140,7 +140,7 @@ def test_typical_lender_toggle_not_cancelled_by_override_boxes(ranked):
     info = _scenario(at)
     assert "Hurdles lender limit \u2192 typical lender" in info and "Min DSCR" not in info and "Max LTV" not in info
     at.toggle(key=f"median_{loan.loan_id}").set_value(False).run()
-    assert card(at, "Refi gap") == default_gap and _line(at) == default_line and _comp(at) is None and at.header[0].value.endswith("Default Scenario Shown")
+    assert card(at, "Refi gap") == default_gap and _line(at) == default_line and _comp(at) is None and at.header[0].value.endswith("Default Scenario")
 
 
 def test_user_override_survives_toggle(ranked):
@@ -170,7 +170,7 @@ PARK = "BENCHMARK-2019-B9-MORTGAGE-TRUST-1"
 
 def test_park_default_header_and_lines():
     at = _detail(PARK)
-    assert at.header[0].value == "Results - Default Scenario Shown"
+    assert at.header[0].value == "Results - Default Scenario"
     assert _scenario(at) == ("Like-for-like refi \u00b7 tested at maturity (Dec 2028) \u00b7 275 bp over matching Treasury (7.90% all-in) "
                              "\u00b7 NOI grown at property's historical rate (\u22120.98%/yr)")
     assert _sizing(at) == "Sized on DSCR 1.42x / DY 11.1% / LTV 66% (lender limits: 10th/90th pct of recent office loans)"
@@ -181,7 +181,7 @@ def test_park_override_header_and_lines():
     at = _detail(PARK)
     _ni(at, "Min DSCR (x)").set_value(1.47).run()
     _ni(at, "Rate shock (bp)").set_value(50).run()
-    assert at.header[0].value == "Results - User Override Scenario Shown"
+    assert at.header[0].value == "Results - User Override Scenario"
     assert _scenario(at) == "Min DSCR 1.42x \u2192 1.47x \u00b7 Rate shock +50 bp \u00b7 everything else default"
     assert _sizing(at) == "Sized on DSCR 1.47x (override) / DY 11.1% / LTV 66% (lender limits: 10th/90th pct of recent office loans)"
     at.toggle(key=f"median_{PARK}").set_value(True).run()
@@ -211,3 +211,25 @@ def test_park_whole_loan_fields():
 
 def _cal():
     return pd.read_parquet("data/processed/calibration_latest.parquet")
+
+
+def test_special_servicing_history_line():
+    at = _detail(PARK)
+    assert "Special servicing history: transferred 2024-09-12, returned 2026-07-08" in [str(c.value) for c in at.caption]
+    assert export.ss_history({"ss_transfer": pd.Timestamp("2025-01-02"), "ss_return": pd.NaT}) == \
+        "Special servicing history: transferred 2025-01-02, still with the special servicer"
+    assert export.ss_history({"ss_transfer": pd.NaT, "ss_return": pd.NaT}) is None
+
+
+def test_pdf_carries_scenario_header(ranked):
+    import io
+
+    from pypdf import PdfReader
+    r = {**ranked[ranked.loan_id == PARK].iloc[0].to_dict(), "flags": "", "scenario_header": "Results - Default Scenario",
+         "scenario_line": "Like-for-like refi \u00b7 tested at maturity (Dec 2028)"}
+    text = PdfReader(io.BytesIO(export.loan_pdf(r, "2026-12-01"))).pages[0].extract_text()
+    assert "Results - Default Scenario" in text and "Shown" not in text and "Like-for-like refi" in text
+    assert "Special servicing history: transferred 2024-09-12, returned 2026-07-08" in text
+    r = {**r, "scenario_header": "Results - User Override Scenario", "scenario_line": "NOI growth to test date \u22120.98%/yr \u2192 2.00%/yr"}
+    text = PdfReader(io.BytesIO(export.loan_pdf(r, "2026-12-01"))).pages[0].extract_text()
+    assert "NOI growth to test date -0.98%/yr -> 2.00%/yr" in text  # minus sign and arrow survive the latin-1 font

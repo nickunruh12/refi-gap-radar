@@ -151,9 +151,15 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Items 1-2: header "Results - Default Scenario Shown" / "Results - User Override Scenario Shown"; scenario line and muted sizing line under it (3 Park text matches Nick's spec exactly); blue banner removed. Comparison columns Default / Flat NOI stress / User Override Scenario; Flat NOI stress = Default scenario with NOI held flat.
 - 90 tests pass, ruff clean.
 
+## Small round: header text, special servicing line (Nick, 2026-12-06)
+- Result header now "Results - Default Scenario" / "Results - User Override Scenario" (no "Shown"); the PDF carries the same header and scenario line under the title.
+- Loan detail: under the flag chips, "Special servicing history: transferred YYYY-MM-DD, returned YYYY-MM-DD" (or "still with the special servicer") when the loan has a transfer date (734 loans in the latest results); also on the PDF. 3 Park Avenue: transferred 2024-09-12, returned 2026-07-08. rgr/export.py `ss_history`.
+- Found and fixed: the PDF font (latin-1) silently dropped the minus sign and arrow, so a -0.98%/yr growth would have printed as 0.98%/yr; now written as "-" and "->". Test added.
+- No numbers changed. 92 tests pass, ruff clean.
+
 ## Needs Nick
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 Loan detail round commit (scenario header, whole-loan fields, full-IO balance fix): `git push origin main` from the project folder (earlier commits pushed through 7f9827d).
+- Push the 2026-12-06 header / special servicing commit: `git push origin main` from the project folder (earlier commits pushed through d596fd9).
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
 - Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.

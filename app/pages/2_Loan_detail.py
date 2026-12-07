@@ -215,9 +215,11 @@ type_name = {"MF": "multifamily", "MH": "manufactured housing", "SS": "self stor
 
 # ----- result (shown first) -----
 with result_box:
-    st.header("Results - User Override Scenario Shown" if choices else "Results - Default Scenario Shown")
-    st.markdown(" \u00b7 ".join([*choices, "everything else default"]) if choices
-                else export.scenario_line(full, structure, growth / 100, x.growth_proj))
+    full["scenario_header"] = "Results - User Override Scenario" if choices else "Results - Default Scenario"
+    full["scenario_line"] = (" \u00b7 ".join([*choices, "everything else default"]) if choices
+                             else export.scenario_line(full, structure, growth / 100, x.growth_proj))
+    st.header(full["scenario_header"])
+    st.markdown(full["scenario_line"])
     st.caption(export.sizing_line(cur, type_name, basis, [k for k in changed if k in ("dscr_min", "dy_min", "ltv_max")]))
     st.markdown(export.answer_sentence({**full, "dscr_now": fl["dscr_now"]}))
     with st.container(border=True):
@@ -229,6 +231,8 @@ with result_box:
     st.caption(cur.be_note + (". Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else "."))
     chips = " ".join(f":red-badge[{n}]" for k, n in ui.FLAG_NAMES.items() if fl[k]) or ":green-badge[No flags]"
     st.markdown(chips + (" :gray-badge[Rollover (context)]" if fl["f_rollover"] else ""))
+    if export.ss_history(full):
+        st.caption(export.ss_history(full))
     reasons = [f"{n}: {fl[k.replace('f_', 'why_')]}" for k, n in ui.FLAG_NAMES.items() if fl[k]]
     if fl["f_rollover"]:
         reasons.append(f"Rollover (context, not predictive in backtest): {fl['why_rollover']}")
