@@ -3,7 +3,7 @@ import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import ai, refi
+from rgr import ai, flags, refi
 from rgr.export import to_csv
 from rgr.filters import BANDS, PTYPES, apply_filters, bucket_filters, describe
 
@@ -44,7 +44,7 @@ v_from, v_to = sb.slider("Vintage (origination year)", int(yrs.min()), int(yrs.m
 c_lo, c_hi = sb.slider("Coupon (%)", 0.0, 12.0, (0.0, 12.0), 0.25)
 s_lo, s_hi = sb.slider("Whole-loan balance ($M)", 0, 3000, (0, 3000), 5)
 deal = sb.text_input("Issuer / deal contains")
-fl = sb.multiselect("Must carry flags", list(ui.FLAG_NAMES.values()))
+fl = sb.multiselect("Must carry flags", list(flags.FILTER_FLAGS.values()))
 bands = sb.multiselect("Gap band", BANDS[:5])
 widget_f = {"test_from": t_from if t_from != months[0] else None, "test_to": t_to if t_to != months[-1] else None,
             "ptypes": types, "states": states, "cbsa": cbsa,

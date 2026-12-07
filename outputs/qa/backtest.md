@@ -12,7 +12,7 @@ Rollover is not a headline flag (it did not beat the unflagged base rate in the 
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Hidden stress            |       244 |     55 | 22.5%      | 5.6%                  | 3.99x  | 12.9%    |
+| Hidden stress            |       260 |     59 | 22.7%      | 5.6%                  | 4.05x  | 13.8%    |
 | Refi gap (projected NOI) |      2282 |    230 | 10.1%      | 4.3%                  | 2.33x  | 54.0%    |
 | Refi gap (flat NOI)      |      2764 |    248 | 9.0%       | 4.4%                  | 2.04x  | 58.2%    |
 | Stale value              |      1787 |    185 | 10.4%      | 4.8%                  | 2.16x  | 43.4%    |

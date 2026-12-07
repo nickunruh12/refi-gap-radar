@@ -4,7 +4,7 @@ Every key is optional (None = no filter). The AI tool schema (rgr/ai.py) is buil
 """
 import pandas as pd
 
-from rgr.flags import FLAG_NAMES
+from rgr.flags import FILTER_FLAGS
 
 PTYPES = {"MF": "Multifamily", "RT": "Retail", "OF": "Office", "LO": "Lodging", "MU": "Mixed use", "IN": "Industrial",
           "WH": "Warehouse", "SS": "Self storage", "MH": "Manufactured housing", "HC": "Healthcare", "OT": "Other",
@@ -24,7 +24,7 @@ FILTER_KEYS = {
     "size_min_m": ("number", "Minimum whole-loan balance, $ millions"),
     "size_max_m": ("number", "Maximum whole-loan balance, $ millions"),
     "deal": ("string", "Text that must appear in the deal / issuer name, e.g. 'BANK5' or 'JPMCC'"),
-    "flags": ("array", "Loans must carry every listed flag: " + ", ".join(FLAG_NAMES.values())),
+    "flags": ("array", "Loans must carry every listed flag: " + ", ".join(FILTER_FLAGS.values())),
     "bands": ("array", "Refi-gap bands to keep: " + ", ".join(BANDS)),
     "min_gap_pct": ("number", "Minimum refi gap as percent of the balloon (e.g. 10)"),
 }
@@ -73,7 +73,7 @@ def apply_filters(df, f):
     if "deal" in f:
         m &= df.deals.fillna("").str.contains(f["deal"], case=False, regex=False)
     if "flags" in f:
-        names = {v: k for k, v in FLAG_NAMES.items()}
+        names = {v: k for k, v in FILTER_FLAGS.items()}
         for fl in f["flags"]:
             if fl in names:
                 m &= df[names[fl]].fillna(False).astype(bool)

@@ -30,7 +30,7 @@ st.markdown("""
 st.subheader("Flag cutoffs (overridable in Loan detail, under Overrides)")
 ui.dataframe(pd.DataFrame({"Cutoff": [CUTOFF_LABELS[k] for k in CUTOFFS],
                            "Default": [f"{v:.2f}x" if "dscr" in k else f"{v:.0%}" for k, v in CUTOFFS.items()]}), hide_index=True)
-st.caption("Set by Nick Unruh, 2026-12-03. Hidden stress uses NCF over current whole-loan debt service. NOI at risk applies the largest tenant's SF share of NRA to gross revenue, before downtime, TI and LC. "
+st.caption("Set by Nick Unruh, 2026-12-03. Hidden stress uses NCF over current whole-loan debt service; for loans still interest-only whose amortization starts before the test date, it uses the lower of that and NCF over the scheduled P&I (whole balance x 12 x PMT(rate/12, amortization term)), Nick 2026-12-06. Payment step-up (context, not in the backtest headline) marks those loans. NOI at risk applies the largest tenant's SF share of NRA to gross revenue, before downtime, TI and LC. "
            "Rollover (top-3 tenant expiring in the 24 months before the test date) is shown as context on the Tenant rollover screen, not as a flag: it did not predict outcomes in the backtest.")
 st.subheader("Calibrated hurdles (loans originated 2025-12-01 to 2026-12-01)")
 cal = ui.calibration().copy()

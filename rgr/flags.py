@@ -1,6 +1,9 @@
 """Separate per-loan flags (no combined score). Each flag carries a one-line reason naming its source field.
 
-- Hidden stress: payment current, but NCF / current whole-loan debt service below the cutoff (default 1.0x).
+- Hidden stress: payment current, but NCF / current whole-loan debt service below the cutoff (default 1.0x). For loans still
+  interest-only whose amortization starts before the test date, the lower of today's DSCR and the post-IO DSCR (NCF /
+  scheduled P&I) is tested (Nick, 2026-12-06).
+- Payment step-up (context, filterable, not in the backtest headline): interest-only ends before the test date.
 - Refi gap: gap > 0 at the forward base case.
 - Stale value: implied current LTV (whole balance / (NOI / calibrated cap)) above 75%, or implied value more than 25%
   below the securitization appraisal.
@@ -13,6 +16,7 @@ Rollover, NOI at risk and the tenant tab apply only to office, retail, industria
 import numpy as np
 import pandas as pd
 
+from rgr import engine
 from rgr.normalize import LONG_LEASE_TYPES
 
 CUTOFFS = {"hidden_stress_dscr": 1.0, "stale_ltv": 0.75, "stale_value_drop": 0.25, "noi_risk_dscr": 1.0}
@@ -20,7 +24,9 @@ CUTOFF_LABELS = {"hidden_stress_dscr": "Hidden stress: payment current and DSCR 
                  "stale_ltv": "Stale value: implied current LTV above", "stale_value_drop": "Stale value: or value down from securitization by more than",
                  "noi_risk_dscr": "NOI at risk: DSCR after the largest tenant leaves below"}
 FLAG_NAMES = {"f_hidden_stress": "Hidden stress", "f_refi_gap": "Refi gap", "f_stale_value": "Stale value", "f_noi_at_risk": "NOI at risk"}
-CONTEXT_NAMES = {"f_rollover": "Rollover (context)"}
+CONTEXT_NAMES = {"f_rollover": "Rollover (context)", "f_step_up": "Payment step-up"}
+FILTER_FLAGS = {**FLAG_NAMES, "f_step_up": "Payment step-up"}  # Screen's "Must carry flags" list
+TESTED_AT = {"ARD": "ARD", "post-modification maturity": "modified maturity"}
 
 
 def whole_ds_now(loans):
@@ -48,14 +54,31 @@ def compute(loans, res, cutoffs=None):
         roll |= hit
     f["f_rollover"] = roll; f["why_rollover"] = why.where(roll, "")
 
-    # hidden stress
+    # payment step-up: still interest-only, amortization starts before the test date
     ds = whole_ds_now(loans)
     dscr_now = loans.ncf_test / ds
     f["dscr_now"] = dscr_now
+    step = ~loans.io_full.astype(bool) & (loans.io_left > 0) & (loans.io_left < loans.months_to_test)
+    ds_post = loans.whole_bal * engine.amort_constant(loans.rate.to_numpy(float), loans.amort_left.to_numpy(float))
+    f["dscr_post_io"] = (loans.ncf_test / ds_post).where(step)
+    io_end = pd.Series([(t + pd.DateOffset(months=int(m))).strftime("%Y-%m") if s else "" for t, m, s in
+                        zip(loans.report_end, loans.io_left.fillna(0), step)], index=loans.index)
+    f["io_end"] = io_end
+    f["f_step_up"] = step
+    when = loans.test_basis.map(TESTED_AT).fillna("maturity")
+    f["why_step_up"] = np.where(step, "interest-only ends " + io_end + "; payment rises " + ((ds_post / ds - 1) * 100).round(0).map("{:.0f}".format)
+                                + "% to P&I and DSCR falls from " + dscr_now.map("{:.2f}".format) + "x to " + f.dscr_post_io.map("{:.2f}".format)
+                                + "x before the " + loans.test_date.dt.strftime("%Y-%m") + " " + when + ".", "")
+
+    # hidden stress: the lower of today's DSCR and, for step-up loans, the post-IO DSCR
     current = loans.status.isin(["0", "A", "B"])
-    f["f_hidden_stress"] = current & (dscr_now < c["hidden_stress_dscr"])
-    f["why_hidden_stress"] = np.where(f.f_hidden_stress, "Payment current (paymentStatusLoanCode " + loans.status + ") but NCF / debt service = "
-                                      + dscr_now.round(2).astype(str) + "x", "")
+    low = np.fmin(dscr_now, f.dscr_post_io)
+    f["f_hidden_stress"] = current & (low < c["hidden_stress_dscr"])
+    f["why_hidden_stress"] = np.where(
+        ~f.f_hidden_stress, "",
+        np.where(step, "DSCR " + dscr_now.map("{:.2f}".format) + "x on today's interest-only payment, " + f.dscr_post_io.map("{:.2f}".format)
+                 + "x once amortization starts on " + io_end,
+                 "Payment current (paymentStatusLoanCode " + loans.status + ") but NCF / debt service = " + dscr_now.round(2).astype(str) + "x"))
 
     # refi gap
     f["f_refi_gap"] = res.gap > 0

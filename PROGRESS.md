@@ -157,9 +157,16 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Found and fixed: the PDF font (latin-1) silently dropped the minus sign and arrow, so a -0.98%/yr growth would have printed as 0.98%/yr; now written as "-" and "->". Test added.
 - No numbers changed. 92 tests pass, ruff clean.
 
+## Partial-IO fix and payment step-up flag (Nick, 2026-12-06)
+- Scope: loans still interest-only whose amortization starts before the test date (143 ranked, $3.49bn; 445 ranked in Dec 2023). Post-IO DSCR = NCF / (whole balance x 12 x PMT(rate/12, remaining amortization)). rgr/flags.py.
+- Hidden stress now fires when the loan is current and the lower of today's DSCR and the post-IO DSCR is below the cutoff; reason line "DSCR X.XXx on today's interest-only payment, Y.YYx once amortization starts on YYYY-MM" for those loans. Ranked hidden stress 389 -> 394 (latest), 246 -> 262 (Dec 2023).
+- Backtest hidden-stress line (all observed): flagged 244 -> 260; went bad 22.5% -> 22.7% flagged vs 5.6% unflagged; lift 3.99x -> 4.05x; share of bad loans caught 12.9% -> 13.8%. Matured-loan line unchanged (70.0% vs 33.3%, 2.1x, 6.6%).
+- Payment step-up (context): gray chip and reason line on Loan detail, in the Screen's "Must carry flags" list (and the AI query filter schema); not in the backtest headline. 143 ranked loans (plus 4 distressed); 8 fall below 1.0x after the step-up (3 of them already below today). Median payment rise 15%.
+- Refi-gap numbers unchanged: every gap, max loan, balloon, band and break-even column identical; base_case.md unchanged. Drafts updated (hidden stress 22.7%, 4.1x, 14% caught) and Methods note. 95 tests pass, ruff clean.
+
 ## Needs Nick
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 header / special servicing commit: `git push origin main` from the project folder (earlier commits pushed through d596fd9).
+- Push the 2026-12-06 partial-IO / payment step-up commit: `git push origin main` from the project folder (earlier commits pushed through d047efe).
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
 - Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.

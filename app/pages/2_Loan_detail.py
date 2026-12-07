@@ -230,12 +230,15 @@ with result_box:
                          unsafe_allow_html=True)
     st.caption(cur.be_note + (". Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else "."))
     chips = " ".join(f":red-badge[{n}]" for k, n in ui.FLAG_NAMES.items() if fl[k]) or ":green-badge[No flags]"
-    st.markdown(chips + (" :gray-badge[Rollover (context)]" if fl["f_rollover"] else ""))
+    st.markdown(chips + (" :gray-badge[Rollover (context)]" if fl["f_rollover"] else "")
+                + (" :gray-badge[Payment step-up]" if fl["f_step_up"] else ""))
     if export.ss_history(full):
         st.caption(export.ss_history(full))
     reasons = [f"{n}: {fl[k.replace('f_', 'why_')]}" for k, n in ui.FLAG_NAMES.items() if fl[k]]
     if fl["f_rollover"]:
         reasons.append(f"Rollover (context, not predictive in backtest): {fl['why_rollover']}")
+    if fl["f_step_up"]:
+        reasons.append(f"Payment step-up (context): {fl['why_step_up']}")
     for t in reasons:
         st.caption(t)
 
