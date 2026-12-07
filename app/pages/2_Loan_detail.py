@@ -26,7 +26,8 @@ K = lambda name: f"{name}_{loan_id}"  # every input keyed by loan: values never 
 
 if x.bucket == "distressed":
     st.warning(f"Already distressed: {x.bucket_reason}. Shown for reference; not ranked.")
-st.markdown(f"**{x['name']}**, {x.city or ''}, {x.state or ''} {x.zip or ''} | type {x.ptype} | {x.deals}")
+place = ", ".join(t for t in [x.city, f"{x.state if pd.notna(x.state) else ''} {x.zip if pd.notna(x.zip) else ''}".strip()] if pd.notna(t) and t)
+st.markdown(f"**{x['name']}**" + (f", {place}" if place else "") + f" | type {x.ptype} | {x.deals}")
 
 result_box = st.container()  # filled once the inputs below are read; shown first
 
@@ -63,10 +64,10 @@ panel = [
     ("NOI when the loan was made", "not found" if pd.isna(x.noi_sec) else f"{ui.m(x.noi_sec)} (underwritten, financials as of {d8(x.fin_sec_date)})",
      "netOperatingIncomeSecuritizationAmount, summed over properties (Schedule AL)"),
     ("NCF when the loan was made", "not found" if pd.isna(x.ncf_sec) else ui.m(x.ncf_sec), "netCashFlowFlowSecuritizationAmount, summed over properties"),
-    ("DSCR when the loan was made", "not found" if pd.isna(x.dscr_sec_ncf) else f"{x.dscr_sec_ncf:.2f}x (NCF)"
-     + ("" if pd.isna(x.dscr_sec_noi) else f", {x.dscr_sec_noi:.2f}x (NOI)"),
+    ("DSCR when the loan was made", "not found" if pd.isna(x.dscr_sec_ncf) else f"{flags.fmt_x(x.dscr_sec_ncf)} (NCF)"
+     + ("" if pd.isna(x.dscr_sec_noi) else f", {flags.fmt_x(x.dscr_sec_noi)} (NOI)"),
      "debtServiceCoverageNetCashFlow / NetOperatingIncomeSecuritizationPercentage (whole loan)"),
-    ("DSCR most recent", "not found" if pd.isna(x.dscr_recent_ncf) else f"{x.dscr_recent_ncf:.2f}x (NCF), {x.dscr_recent_noi:.2f}x (NOI)",
+    ("DSCR most recent", "not found" if pd.isna(x.dscr_recent_ncf) else f"{flags.fmt_x(x.dscr_recent_ncf)} (NCF), {flags.fmt_x(x.dscr_recent_noi)} (NOI)",
      "mostRecentDebtServiceCoverageNetCashFlowPercentage / NetOperatingIncome"),
     ("NOI used", ui.m(x.noi_test), x.noi_source),
     ("NCF used", ui.m(x.ncf_test), x.ncf_ratio_source),
@@ -79,8 +80,8 @@ e1.markdown(f"**Coupon:** {ui.p(x.rate, 3)}, {x.rate_type}  \n"
             f"**{'ARD' if pd.notna(x.ard) else 'Maturity'}:** {d8(x.test_date)}" + (f" (maturity {d8(x.mat)})" if pd.notna(x.ard) else "") + "  \n"
             f"**Payments:** {term_txt}  \n"
             f"**Whole-loan balance:** {ui.m(x.whole_bal)}")
-dscr_then = "not found" if pd.isna(x.dscr_sec_ncf) else f"{x.dscr_sec_ncf:.2f}x"
-dscr_now = "not found" if pd.isna(x.dscr_recent_ncf) else f"{x.dscr_recent_ncf:.2f}x"
+dscr_then = flags.fmt_x(x.dscr_sec_ncf)
+dscr_now = flags.fmt_x(x.dscr_recent_ncf)
 e2.markdown(f"**Payment status:** {STATUS.get(x.status, 'delinquent or matured')} (code {x.status})  \n"
             f"**DSCR (NCF):** {dscr_then} at securitization, {dscr_now} most recent  \n"
             f"**NOI used:** {ui.m(x.noi_test)}, {x.noi_source}")

@@ -5,6 +5,7 @@ import pandas as pd
 from fpdf import FPDF
 
 from rgr import engine, refi
+from rgr.flags import fmt_x
 
 DISCLAIMER = ("Estimate from public filings and forward curves, not a quote or investment advice. "
               "Forward rates are market-implied, not forecasts.")
@@ -53,7 +54,7 @@ def answer_sentence(r):
                 f"${bal / 1e6:,.1f}M balloon after closing costs.")
     limit = {
         "DSCR": "Debt service coverage limits the new loan" + (
-            f"; today's cash flow covers {g('dscr_now'):.2f}x of debt service (a new lender needs {g('dscr_min'):.2f}x)."
+            f"; today's cash flow covers {fmt_x(g('dscr_now'))} of debt service (a new lender needs {g('dscr_min'):.2f}x)."
             if pd.notna(g("dscr_now")) else f" (a new lender needs {g('dscr_min'):.2f}x)."),
         "Debt yield": f"Debt yield limits the new loan; NOI at the test date is {g('noi_at_test') / bal:.1%} of the balloon "
                       f"(lender needs {g('dy_min'):.1%}).",

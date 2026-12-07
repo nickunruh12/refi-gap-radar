@@ -28,8 +28,8 @@ def test_synthetic_step_up(results):
     assert np.isclose(f.dscr_post_io, post) and f.f_step_up and f.io_end == "2027-10"
     assert f.f_hidden_stress == (min(f.dscr_now, post) < 1.0)
     rise = x.whole_bal[0] * engine.amort_constant(x.rate[0], 360) / flags.whole_ds_now(x)[0] - 1
-    assert f.why_step_up == (f"interest-only ends 2027-10; payment rises {rise:.0%} to P&I and DSCR falls from {f.dscr_now:.2f}x "
-                             f"to {post:.2f}x before the {x.test_date[0]:%Y-%m} {'ARD' if x.test_basis[0] == 'ARD' else 'maturity'}.")
+    assert f.why_step_up == (f"interest-only ends 2027-10; payment rises {rise:.0%} to P&I and DSCR falls from {flags.fmt_x(f.dscr_now)} "
+                             f"to {flags.fmt_x(post)} before the {x.test_date[0]:%Y-%m} {'ARD' if x.test_basis[0] == 'ARD' else 'maturity'}.")
 
 
 def test_results_scope_and_rule(results):
@@ -41,7 +41,7 @@ def test_results_scope_and_rule(results):
     current = s.status.isin(["0", "A", "B"])
     assert (s.f_hidden_stress == (current & (np.minimum(s.dscr_now, s.dscr_post_io) < 1.0))).all()
     hs = s[s.f_hidden_stress]
-    assert hs.why_hidden_stress.str.match(r"^DSCR \d+\.\d{2}x on today's interest-only payment, -?\d+\.\d{2}x once amortization starts on \d{4}-\d{2}$").all()
+    assert hs.why_hidden_stress.str.match(r"^DSCR (<1\.00|-?\d+\.\d{2})x on today's interest-only payment, (<1\.00|-?\d+\.\d{2})x once amortization starts on \d{4}-\d{2}$").all()
     others = results[(results.bucket == "ranked") & ~results.index.isin(s.index)]
     assert (others.f_hidden_stress == (others.status.isin(["0", "A", "B"]) & (others.dscr_now < 1.0))).all()
 

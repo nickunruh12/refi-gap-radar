@@ -157,8 +157,8 @@ def blank(df):
         elif pd.api.types.is_float_dtype(col):
             whole = (col.dropna() % 1 == 0).all()
             fmt[c] = "{:,.0f}" if whole else "{:,.2f}"
-        elif col.dtype == object:
-            df[c] = col.where(col.notna(), "")
+        elif pd.api.types.is_object_dtype(col) or pd.api.types.is_string_dtype(col):  # pandas 3 text columns are 'str', not object
+            df[c] = col.astype(object).where(col.notna(), "")
     return df.style.format(fmt, na_rep="")
 
 

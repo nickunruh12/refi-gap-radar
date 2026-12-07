@@ -29,6 +29,15 @@ FILTER_FLAGS = {**FLAG_NAMES, "f_step_up": "Payment step-up"}  # Screen's "Must 
 TESTED_AT = {"ARD": "ARD", "post-modification maturity": "modified maturity"}
 
 
+def fmt_x(v):
+    """DSCR for display: '<1.00x' when below 1.00 but rounding to 1.00 (Nick, 2026-12-06). Works on a number or a Series."""
+    if isinstance(v, pd.Series):
+        return v.map(fmt_x)
+    if v is None or pd.isna(v):
+        return "not found"
+    return "<1.00x" if v < 1 and f"{v:.2f}" == "1.00" else f"{v:.2f}x"
+
+
 def whole_ds_now(loans):
     """Current whole-loan annual debt service: reported (annualized) when present, else the piece's payment scaled up."""
     scaled = loans.piece_ds * loans.whole_bal / loans.bal
@@ -67,8 +76,8 @@ def compute(loans, res, cutoffs=None):
     f["f_step_up"] = step
     when = loans.test_basis.map(TESTED_AT).fillna("maturity")
     f["why_step_up"] = np.where(step, "interest-only ends " + io_end + "; payment rises " + ((ds_post / ds - 1) * 100).round(0).map("{:.0f}".format)
-                                + "% to P&I and DSCR falls from " + dscr_now.map("{:.2f}".format) + "x to " + f.dscr_post_io.map("{:.2f}".format)
-                                + "x before the " + loans.test_date.dt.strftime("%Y-%m") + " " + when + ".", "")
+                                + "% to P&I and DSCR falls from " + fmt_x(dscr_now) + " to " + fmt_x(f.dscr_post_io)
+                                + " before the " + loans.test_date.dt.strftime("%Y-%m") + " " + when + ".", "")
 
     # hidden stress: the lower of today's DSCR and, for step-up loans, the post-IO DSCR
     current = loans.status.isin(["0", "A", "B"])
@@ -76,9 +85,9 @@ def compute(loans, res, cutoffs=None):
     f["f_hidden_stress"] = current & (low < c["hidden_stress_dscr"])
     f["why_hidden_stress"] = np.where(
         ~f.f_hidden_stress, "",
-        np.where(step, "DSCR " + dscr_now.map("{:.2f}".format) + "x on today's interest-only payment, " + f.dscr_post_io.map("{:.2f}".format)
-                 + "x once amortization starts on " + io_end,
-                 "Payment current (paymentStatusLoanCode " + loans.status + ") but NCF / debt service = " + dscr_now.round(2).astype(str) + "x"))
+        np.where(step, "DSCR " + fmt_x(dscr_now) + " on today's interest-only payment, " + fmt_x(f.dscr_post_io)
+                 + " once amortization starts on " + io_end,
+                 "Payment current (paymentStatusLoanCode " + loans.status + ") but NCF / debt service = " + fmt_x(dscr_now)))
 
     # refi gap
     f["f_refi_gap"] = res.gap > 0
@@ -106,7 +115,7 @@ def compute(loans, res, cutoffs=None):
     f["dy_after_top_tenant"] = (loans.noi_test - lost) / loans.whole_bal
     f["f_noi_at_risk"] = long_lease & (f.dscr_after_top_tenant < c["noi_risk_dscr"])
     f["why_noi_at_risk"] = np.where(f.f_noi_at_risk, "Largest tenant = " + (share * 100).round(0).astype(str) + "% of NRA (SF share, labeled); DSCR after = "
-                                    + f.dscr_after_top_tenant.round(2).astype(str) + "x before downtime, TI and LC", "")
+                                    + fmt_x(f.dscr_after_top_tenant) + " before downtime, TI and LC", "")
     for k in [*FLAG_NAMES, *CONTEXT_NAMES]:
         f[k] = f[k].fillna(False).astype(bool)
     f["flags"] = f[list(FLAG_NAMES)].apply(lambda r: ", ".join(FLAG_NAMES[k] for k in FLAG_NAMES if r[k]), axis=1)

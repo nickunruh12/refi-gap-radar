@@ -164,9 +164,14 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Payment step-up (context): gray chip and reason line on Loan detail, in the Screen's "Must carry flags" list (and the AI query filter schema); not in the backtest headline. 143 ranked loans (plus 4 distressed); 8 fall below 1.0x after the step-up (3 of them already below today). Median payment rise 15%.
 - Refi-gap numbers unchanged: every gap, max loan, balloon, band and break-even column identical; base_case.md unchanged. Drafts updated (hidden stress 22.7%, 4.1x, 14% caught) and Methods note. 95 tests pass, ruff clean.
 
+## Display fixes: blank cells, <1.00x (Nick, 2026-12-06)
+- Blank cells showed "None" (e.g. AMF Portfolio City/State on Screen): pandas 3 stores text as 'str', not object, so app/ui.py `blank` skipped it. Now every table blanks missing text; CSV already wrote blanks (tested). Loan detail name line no longer prints "nan" for a missing city, state or zip.
+- DSCRs below 1.00 that round to 1.00 show "<1.00x" (rgr/flags.py `fmt_x`): flag reasons (hidden stress, step-up, NOI at risk), answer sentence, Existing loan panel, Private loan. 2481 Crotona Avenue: "DSCR 1.14x on today's interest-only payment, <1.00x once amortization starts on 2028-02". Reason texts also now always show two decimals (0.60x, not 0.6x).
+- No numbers changed: re-ran results and backtest; only the why_ text columns differ; QA reports unchanged. 99 tests pass, ruff clean.
+
 ## Needs Nick
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 partial-IO / payment step-up commit: `git push origin main` from the project folder (earlier commits pushed through d047efe).
+- Push the 2026-12-06 display-fix commit: `git push origin main` from the project folder (earlier commits pushed through 386b50f).
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
 - Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.

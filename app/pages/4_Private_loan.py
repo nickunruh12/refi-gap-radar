@@ -175,7 +175,7 @@ if x:
         ncf_after = x["ncf_test"] - float(big.annual_rent)
         st.markdown(f"**NOI at risk (rent roll):** if {big['name']} left (rent ${float(big.annual_rent):,.0f}, "
                     f"{float(big.annual_rent) / x['rev_ann']:.0%} of revenue), DSCR on current debt service would be "
-                    f"{ncf_after / x['implied_whole_ds']:.2f}x before downtime, TI and LC.")
+                    f"{flags.fmt_x(ncf_after / x['implied_whole_ds'])} before downtime, TI and LC.")
     st.markdown("**Flags:** " + (x["flags"] or "none"))
     st.subheader("Cohort benchmark (public loans)")
     peer_basis = "projected" if x.get("noi_growth_used") else "flat"
