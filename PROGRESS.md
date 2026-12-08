@@ -197,8 +197,13 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Engine bug found and fixed: 'no debt-yield test' (Agency structure, or 0% typed) sized every loan at $0. Stored results identical after re-running 05_results for both dates (the 58 / 61 rows with no DY test are insufficient-data loans, never sized).
 - Kenilworth (in-place NOI $64,180, NCF $62,380): default bank 5-year fixed $673K; 10-year fixed / 30-year $661K; 3-year floating bridge $693K; 10-year fixed IO $744K (LTV binds). 118 tests pass, ruff clean.
 
+## Fix round 3 2026-12-07 (build brief fix 33 a-f)
+- a97fafd (33a-c): picking an (IO) structure sets Amortization to interest-only; leaving it restores the default. Bridge / floating structures show tier 'Bridge lender' with bridge sources. Loan assumptions table cites the source of each value actually used (bank: 1.45% Northmarq assumption, bank-practice 1.25x / 75%, DY not tested; agency: Fannie; CMBS: conduit cohort; bridge: Piccard LTV / DY, conduit DSCR, SOFR forward curve). One index label, 'N-year forward Treasury'.
+- 33d-f: heatmap boxes with 5-9 loans gray (2021 / 5-6% at 37% is one); Home numbers first, NOI toggle in the sidebar, one line for as-of / basis / scope; extraction quotes the sentence naming the property type.
+- Kenilworth (in-place NOI $64,180): 5-year fixed $673K (bank default); 10-year fixed $661K; 3-year floating bridge (IO) $693K (Bridge lender, 7.28%); 10-year fixed IO $744K (LTV binds). 120 tests pass, ruff clean.
+
 ## Needs Nick
-- Push round 2 (4 local commits): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
+- Push rounds 2-3: `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
 - Kenilworth's sizing headline changed: $658K -> $673K by default, because the bank tier now defaults to a 5-year fixed per the brief. 10-year fixed gives $661K. Update the pitch script if it quotes $658K.
 - The live extraction on Kenilworth returned only the in-place NOI; the prompt now asks for every column, but re-run it with a key to confirm $81,217 appears.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
