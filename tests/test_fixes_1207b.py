@@ -145,11 +145,21 @@ def test_home_numbers_first_and_heatmap_gray():
             a = np.frombuffer(base64.b64decode(z["bdata"]), dtype=z["dtype"])
             return a.reshape([int(x) for x in str(z["shape"]).split(",")]) if "shape" in z else a
         return np.asarray(z, float)
-    color, gray = json.loads(at.get("plotly_chart")[1].proto.spec)["data"]
-    zc, zg, t = arr(color["z"]), arr(gray["z"]), np.asarray(color["text"])
-    assert not (~np.isnan(zc) & ~np.isnan(zg)).any()  # a box is colored or gray, never both
-    assert ((~np.isnan(zg)) == np.char.endswith(t.astype(str), "n<10")).all()
-    assert (~np.isnan(zg)).any() and (~np.isnan(zc)).any()
+    light, dark, gray = json.loads(at.get("plotly_chart")[1].proto.spec)["data"]
+    zl, zd, zg = arr(light["z"]), arr(dark["z"]), arr(gray["z"])
+    has = [~np.isnan(z) for z in (zl, zd, zg)]
+    assert (sum(h.astype(int) for h in has) <= 1).all()  # a box is light, dark or gray, never two
+    assert all(h.any() for h in has)
+    # fix 35: white labels on dark boxes only; thin boxes read "37%*" (no "n<10"), and their footnote is on the page
+    assert dark["textfont"]["color"] == "#FFFFFF" and light["textfont"]["color"] != "#FFFFFF"
+    assert zd[has[1]].min() > zl[has[0]].max() - 1e-9  # every dark box sits above every light box on the scale
+    tg = np.asarray(gray["text"]).astype(str)
+    assert (np.char.endswith(tg, "%*") == has[2]).all() and not any("n<10" in x for x in tg.ravel())
+    assert any("* 5-9 loans" in c.value for c in at.caption)
+    # fix 35: NOI toggle in the sidebar, one caption line under the title
+    assert any(r.label == "NOI basis" for r in at.sidebar.radio) and not any(r.label == "NOI basis" for r in at.main.radio)
+    line = [c.value for c in at.main.caption if c.value.startswith("Data as of 2026-12-01.")]
+    assert len(line) == 1 and "NOI basis" in line[0] and "Public CMBS conduit loans" in line[0]
 
 
 def test_coops_excluded_by_name():

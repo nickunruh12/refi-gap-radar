@@ -209,9 +209,14 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - 34d: heatmap labels 15 pt, chart taller.
 - 123 tests pass, ruff clean.
 
+## Fix round 5 2026-12-08 (build brief fix 35, display only, no numbers changed)
+- Heatmap: labels on dark boxes are white (box past 55% of the color scale; e.g. 2019-2022 at <3% and 3-4% coupons). Boxes with 5-9 loans read "37%*" with "* 5-9 loans" in the caption below.
+- Market view: NOI toggle moved to the sidebar; as-of date, NOI basis and scope in one line under the title, like Home.
+- 123 tests pass, ruff clean. Committed locally, not pushed.
+
 ## Needs Nick
 - Presentation script docx: update 7,861 -> 7,856, 3,419 -> 3,416, 3,811 -> 3,808, hidden stress 382 -> 380 if quoted ($32.5bn / $32.9bn unchanged).
-- Push round 4: `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
+- Push round 5 (round 4 already pushed): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
 - Kenilworth's sizing headline changed: $658K -> $673K by default, because the bank tier now defaults to a 5-year fixed per the brief. 10-year fixed gives $661K. Update the pitch script if it quotes $658K.
 - The live extraction on Kenilworth returned only the in-place NOI; the prompt now asks for every column, but re-run it with a key to confirm $81,217 appears.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.

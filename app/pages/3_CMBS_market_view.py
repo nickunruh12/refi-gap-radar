@@ -9,12 +9,12 @@ import ui
 from rgr import refi, terms
 from rgr.filters import PTYPES
 
-r_all = ui.results(noi_basis=ui.current_basis())
+ui.header("CMBS market view", "Where the refinance gap sits and when it comes due.", asof=False)
+noi_basis = ui.noi_basis(st.sidebar, caption=False)  # fix 35: toggle in the sidebar, one line under the title, like Home
+r_all = ui.results(noi_basis=noi_basis)
 ranked_all = r_all[r_all.bucket == "ranked"]
-ui.header("CMBS market view", "Where the refinance gap sits and when it comes due. " + terms.scope_line(ranked_all.balloon.sum() / 1e9))
-noi_basis = ui.noi_basis(st)
-r = ui.results(noi_basis=noi_basis)
-ranked = r[r.bucket == "ranked"].copy()
+st.caption(f"Data as of 2026-12-01. {refi.NOI_BASES[noi_basis]} NOI basis. {terms.scope_line(ranked_all.balloon.sum() / 1e9)}")
+ranked = ranked_all.copy()
 f1, f2 = st.columns(2)
 types = f1.multiselect("Property type", sorted(ranked.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
 market = f2.selectbox("Market (metro)", ui.markets(), help=ui.MARKET_HELP)
@@ -67,22 +67,31 @@ years = list(range(int(h0.vintage.min()), int(h0.vintage.max()) + 1)) if len(h0)
 piv = lambda col: h.pivot(index="coupon_band", columns="vintage", values=col).reindex(index=labels, columns=years)
 n, gap, bal = piv("n").fillna(0), piv("gap"), piv("balloon")
 share = (piv("gap_w") / piv("bal_w") * 100).where(n >= 5)
-text = np.where(n >= 10, share.round(0).astype("Int64").astype(str) + "%", np.where(n >= 5, share.round(0).astype("Int64").astype(str) + "% n<10", ""))
+pct = share.round(0).astype("Int64").astype(str)
+text = np.where(n >= 10, pct + "%", np.where(n >= 5, pct + "%*", ""))  # fix 35: short thin-box label, footnote below
 custom = np.dstack([n.to_numpy(), gap.fillna(0).to_numpy() / 1e6, bal.fillna(0).to_numpy() / 1e6])
 HOVER = ("Originated %{x}, coupon %{y}<br>%{customdata[0]:.0f} loans<br>Refi gap $%{customdata[1]:,.1f}M"
          "<br>Balloon $%{customdata[2]:,.1f}M<extra></extra>")
 xs = [str(y) for y in years]
-thin = share.where(n < 10)  # fix 33d: 5-9 loans drawn in neutral gray, number kept, so color only marks reliable boxes
-fig2 = go.Figure([go.Heatmap(z=share.where(n >= 10).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}", textfont={"size": 15}, customdata=custom,
-                             colorscale=[[0, "#FFFFFF"], [0.5, "#9DB4CF"], [1, "#1F3A5F"]], colorbar={"title": "Gap % of balloon"},
-                             hovertemplate=HOVER, hoverongaps=False),
-                  go.Heatmap(z=thin.notna().astype(float).where(thin.notna()).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}", textfont={"size": 15},
-                             customdata=custom, colorscale=[[0, "#E3E6EA"], [1, "#E3E6EA"]], showscale=False, hovertemplate=HOVER,
-                             hoverongaps=False)])
+SCALE = [[0, "#FFFFFF"], [0.5, "#9DB4CF"], [1, "#1F3A5F"]]
+zc = share.where(n >= 10)
+lo, hi = (float(np.nanmin(zc)), float(np.nanmax(zc))) if zc.notna().any().any() else (0.0, 1.0)
+dark = (zc - lo) / max(hi - lo, 1e-9) > 0.55  # fix 35: past ~55% of the scale the box is dark enough to need white text
+
+
+def cells(z, color, **kw):
+    return go.Heatmap(z=z.to_numpy(), x=xs, y=labels, text=np.where(z.notna(), text, ""), texttemplate="%{text}",
+                      textfont={"size": 15, "color": color}, customdata=custom, hovertemplate=HOVER, hoverongaps=False, **kw)
+
+
+thin = share.where((n >= 5) & (n < 10))  # fix 33d: 5-9 loans drawn in neutral gray, number kept, so color only marks reliable boxes
+fig2 = go.Figure([cells(zc.where(~dark), "#1F2A37", colorscale=SCALE, zmin=lo, zmax=hi, colorbar={"title": "Gap % of balloon"}),
+                  cells(zc.where(dark), "#FFFFFF", colorscale=SCALE, zmin=lo, zmax=hi, showscale=False),
+                  cells(thin.notna().astype(float).where(thin.notna()), "#1F2A37", colorscale=[[0, "#E3E6EA"], [1, "#E3E6EA"]], showscale=False)])
 fig2.update_layout(height=480, font={"size": 14}, xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]}, yaxis_title="Current coupon")
 st.plotly_chart(fig2, width="stretch")
 st.caption("Each box = combined refi gap / combined balloon for all loans with that origination year and coupon. Loans with no gap count as zero. "
-           "Boxes with fewer than 5 loans are blank; boxes with 5-9 loans are gray and marked n<10 (too few loans to read).")
+           "Boxes with fewer than 5 loans are blank. * 5-9 loans (gray: too few loans to read).")
 st.caption(f"Every loan included. Loans over {ui.m(cut, 0)} ({n_big} loans) count as {ui.m(cut, 0)} here so one loan can't set a box's color. "
            "Hover shows the true dollars and loan count.")
 ui.footer()

@@ -93,7 +93,7 @@ def test_toggle_survives_page_change():
     at.switch_page("pages/1_Screen.py").run()
     at.switch_page("pages/3_CMBS_market_view.py").run()
     assert not at.exception
-    assert "NOI basis: Flat (stress)" in " ".join(str(c.value) for c in at.caption)
+    assert "Flat (stress) NOI basis" in " ".join(str(c.value) for c in at.caption)
 
 
 def test_loan_detail_and_private_show_basis():
