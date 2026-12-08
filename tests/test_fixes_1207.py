@@ -72,3 +72,21 @@ def test_filter_echo_plain_words():
     from rgr.filters import describe
     assert describe({"min_gap_pct": 90.0, "cbsa": "Detroit", "ptypes": ["MF"]}) == [
         "Refi gap at least 90% of the balloon", "Metro contains: Detroit", "Property type: Multifamily"]
+
+
+def test_csv_summary_headers_and_rounding(data):
+    """Fix 25: summary CSV = first line with as-of / basis / filters, glossary headers, whole dollars, % to one decimal."""
+    import io
+
+    from rgr import export
+    r, _ = data
+    k = r[r.bucket == "ranked"].head(200).assign(noi_basis="Flat (stress)")
+    raw = export.summary_csv(k, "Refi Gap Radar export. Data as of 2026-12-01. Filters: none.").decode()
+    assert raw.splitlines()[0].lstrip('"').startswith("Refi Gap Radar export. Data as of 2026-12-01")
+    csv = pd.read_csv(io.StringIO(raw), skiprows=1)
+    assert list(csv.columns) == list(export.SUMMARY.values())
+    assert (csv["Balloon ($)"] % 1 == 0).all() and (csv["Refi gap ($)"] >= 0).all() and (csv["Surplus ($)"] >= 0).all()
+    assert ((csv["Refi gap % of balloon"] * 10).round(6) % 1 == 0).all()
+    assert not any("ARD" in c or "rollover" in c.lower() for c in csv.columns)
+    full = pd.read_csv(io.BytesIO(export.full_csv(k)))
+    assert "f_rollover" not in full and "why_rollover" not in full

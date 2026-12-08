@@ -90,7 +90,7 @@ def test_toggle_on_screen_switches_basis():
 def test_toggle_survives_page_change():
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["flat"]).run()
-    at.switch_page("pages/7_Tenant_rollover.py").run()
+    at.switch_page("pages/1_Screen.py").run()
     at.switch_page("pages/3_Market_view.py").run()
     assert not at.exception
     assert "NOI basis: Flat (stress)" in " ".join(str(c.value) for c in at.caption)

@@ -50,9 +50,11 @@ def noi_basis(where=st.sidebar):
     """'NOI basis' toggle shared by Home, Screen and Market view. Kept in a plain session key so it survives visiting a
     page without the widget (Streamlit drops widget state there). Shows the active basis as a caption."""
     keys = list(refi.NOI_BASES)
-    if "noi_basis_w" not in st.session_state:
-        st.session_state["noi_basis_w"] = refi.NOI_BASES[current_basis()]
-    pick = where.radio("NOI basis", list(refi.NOI_BASES.values()), key="noi_basis_w",
+    st.session_state["noi_basis_w"] = refi.NOI_BASES[current_basis()]  # the plain key is the truth; widget state can be dropped on a page change
+
+    def changed():
+        st.session_state["noi_basis"] = keys[list(refi.NOI_BASES.values()).index(st.session_state["noi_basis_w"])]
+    pick = where.radio("NOI basis", list(refi.NOI_BASES.values()), key="noi_basis_w", on_change=changed,
                        help="Projected (default): today's NOI grown to the test date at the historical same-store NOI growth "
                             "for the loan's type and metro (history, not a forecast). Flat (stress): today's NOI held to the test date.")
     basis = keys[list(refi.NOI_BASES.values()).index(pick)]
@@ -80,6 +82,20 @@ def growth_inputs(label="latest"):
     """Stored growth table and the winsorizing bounds of the Projected basis, for loans not in the data (private path)."""
     r = results(label)
     return pd.read_parquet(ROOT / f"data/processed/growth_{label}.parquet"), growth.winsor_bounds(r[r.bucket == "ranked"])
+
+
+ALL_MARKETS = "All markets"
+MARKET_MIN = 50
+MARKET_HELP = (f"Metros (CBSAs) with {MARKET_MIN}+ ranked loans. Loans without a metro (no zip, or a multi-property portfolio) "
+               "are only in All markets; the Screen's 'Metro contains' box reaches smaller metros.")
+
+
+@st.cache_data(show_spinner=False)
+def markets():
+    """'All markets' plus metros with 50+ ranked loans, largest first (fix 19)."""
+    k = results()
+    c = k[k.bucket == "ranked"].cbsa_title.value_counts()
+    return [ALL_MARKETS, *c[c >= MARKET_MIN].index]
 
 
 @st.cache_data(show_spinner=False)

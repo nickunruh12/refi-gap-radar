@@ -3,8 +3,7 @@ import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import ai, flags, refi
-from rgr.export import to_csv
+from rgr import ai, export, flags, refi
 from rgr.filters import BANDS, PTYPES, apply_filters, bucket_filters, describe
 
 NO_MATCH = "No loans match these filters. Clear the question filters or widen the sidebar filters."
@@ -39,6 +38,7 @@ months = pd.period_range(tmin, tmax, freq="M").astype(str).tolist()
 t_from, t_to = sb.select_slider("Test date (maturity or ARD)", months, value=(months[0], months[-1]))
 types = sb.multiselect("Property type", sorted(ranked_all.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
 states = sb.multiselect("State", sorted(ranked_all.state.dropna().unique()))
+market = sb.selectbox("Market (metro)", ui.markets(), help=ui.MARKET_HELP)
 cbsa = sb.text_input("Metro (CBSA) contains")
 yrs = ranked_all.orig_date.dt.year
 v_from, v_to = sb.slider("Vintage (origination year)", int(yrs.min()), int(yrs.max()), (int(yrs.min()), int(yrs.max())))
@@ -48,7 +48,7 @@ deal = sb.text_input("Issuer / deal contains")
 fl = sb.multiselect("Must carry flags", list(flags.FILTER_FLAGS.values()))
 bands = sb.multiselect("Gap band", BANDS[:5])
 widget_f = {"test_from": t_from if t_from != months[0] else None, "test_to": t_to if t_to != months[-1] else None,
-            "ptypes": types, "states": states, "cbsa": cbsa,
+            "ptypes": types, "states": states, "market": market if market != ui.ALL_MARKETS else None, "cbsa": cbsa,
             "vintage_from": v_from if v_from != int(yrs.min()) else None, "vintage_to": v_to if v_to != int(yrs.max()) else None, "coupon_min": c_lo if c_lo > 0 else None,
             "coupon_max": c_hi if c_hi < 12 else None, "size_min_m": s_lo or None, "size_max_m": s_hi if s_hi < 3000 else None,
             "deal": deal, "flags": fl, "bands": bands}
@@ -69,7 +69,14 @@ with tab_r:
         st.info(NO_MATCH)
     else:
         ui.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
-    st.download_button("Download CSV", to_csv(view.drop(columns=["group"], errors="ignore").assign(noi_basis=refi.NOI_BASES[noi_basis])), f"refi_gap_screen_{noi_basis}_noi.csv", "text/csv")
+    meta = (f"Refi Gap Radar export. Data as of {ui.ASOF}. NOI basis: {refi.NOI_BASES[noi_basis]}. Hurdle basis: "
+            f"{'typical lender (median hurdles)' if basis == 'median' else 'lender limit (10th pct DSCR / debt yield, 90th pct LTV)'}. "
+            f"Filters: {'; '.join(describe(f)) or 'none'}.")
+    out = view.assign(noi_basis=refi.NOI_BASES[noi_basis])
+    d1, d2, d3 = st.columns(3)
+    d1.download_button("Download CSV", export.summary_csv(out, meta), f"refi_gap_screen_{noi_basis}_noi.csv", "text/csv")
+    d2.download_button("Download full data (all fields)", export.full_csv(out), f"refi_gap_full_{noi_basis}_noi.csv", "text/csv")
+    d3.download_button("Field dictionary", export.field_dictionary(out), "refi_gap_field_dictionary.csv", "text/csv")
     pick = st.selectbox("Open loan detail", view.loan_id.head(500), format_func=lambda i: f"{view.set_index('loan_id').name.get(i)} ({i})",
                         index=None, placeholder="Choose a loan from the current view (top 500)")
     if pick and st.button("Open"):

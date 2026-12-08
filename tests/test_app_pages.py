@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 PAGES = ["pages/1_Screen.py", "pages/2_Loan_detail.py", "pages/3_Market_view.py", "pages/4_Private_loan.py",
-         "pages/5_Backtest.py", "pages/6_Methods_and_sources.py", "pages/7_Tenant_rollover.py"]
+         "pages/5_Backtest.py", "pages/6_Methods_and_sources.py"]
 
 
 def _app():

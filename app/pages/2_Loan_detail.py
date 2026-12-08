@@ -85,6 +85,12 @@ dscr_now = flags.fmt_x(x.dscr_recent_ncf)
 e2.markdown(f"**Payment status:** {STATUS.get(x.status, 'delinquent or matured')} (code {x.status})  \n"
             f"**DSCR (NCF):** {dscr_then} at securitization, {dscr_now} most recent  \n"
             f"**NOI used:** {ui.m(x.noi_test)}, {x.noi_source}")
+ten = [(x[f"ten{i}"], x[f"ten{i}_sf"], x[f"ten{i}_exp"]) for i in (1, 2, 3) if pd.notna(x[f"ten{i}"])]
+if ten:
+    st.markdown("**Top tenants**")
+    ui.dataframe(pd.DataFrame([(n, sf, d8(e) if pd.notna(e) else "") for n, sf, e in ten], columns=["Tenant", "Square feet", "Lease expiration"]),
+                 hide_index=True)
+    st.caption("Scheduled expirations from the filings; some may have renewed.")
 with st.expander("Full loan details and sources"):
     ui.dataframe(pd.DataFrame(panel, columns=["Field", "Value", "Source"]), hide_index=True, width="stretch")
     pieces = [re.match(r"^(.*) \((\w+), \$([\d.]+)M\)$", t.strip()) for t in str(x.pieces).split(";")]
@@ -137,7 +143,7 @@ def ovr(where, kind, label, default, name, **kw):
 
 LABELS = {"dscr_min": "Min DSCR", "dy_min": "Min debt yield", "ltv_max": "Max LTV", "cap": "Cap rate", "spread": "Spread",
           "cost_pct": "Closing costs", "rate_shift": "Rate shock", "noi_growth": "NOI growth to test date", "today_noi": "Today's NOI",
-          "test_date": "Test date", "hidden_stress_dscr": "Hidden stress cutoff", "stale_ltv": "Stale value LTV cutoff",
+          "test_date": "Test date", "all_in": "All-in rate", "hidden_stress_dscr": "Hidden stress cutoff", "stale_ltv": "Stale value LTV cutoff",
           "stale_value_drop": "Stale value drop cutoff", "noi_risk_dscr": "NOI at risk cutoff"}
 with st.expander("Overrides (blank = default shown)"):
     o1, o2, o3, o4 = st.columns(4)
@@ -153,7 +159,9 @@ with st.expander("Overrides (blank = default shown)"):
                 help="Adds basis points to the new loan's all-in rate (forward index + spread). Example: 100 = rates 1% above the forward curve at the refi date.")
     today_noi = ovr(o8, "number_input", "Today's NOI ($)", float(x.noi_test), "ovr_noi", step=10_000.0, format="%.0f",
                     help="Default: the NOI the engine uses (source above). NCF moves with it at the loan's NCF / NOI ratio.")
-    o9, _ = st.columns([1, 3])
+    o9, o10, _ = st.columns([1, 1, 2])
+    all_in_box = o10.number_input("All-in rate (%)", value=None, min_value=0.0, step=0.25, format="%.2f", key=K("ovr_all_in"),
+                                  help="Blank = forward index + spread. When filled it replaces both for the new loan; Rate shock still moves the +/-100 bp scenarios.")
     lo_date = min(pd.Timestamp(ui.ASOF), x.test_date).date()
     test_date = ovr(o9, "date_input", "Test date", x.test_date.date(), "ovr_test_date", min_value=lo_date,
                     max_value=pd.Timestamp("2060-12-31").date(), help="Default: maturity, or the ARD. The balloon is re-run to this date.")
@@ -165,6 +173,9 @@ with st.expander("Overrides (blank = default shown)"):
     def same(a, b):
         return (pd.isna(a) and pd.isna(b)) or (pd.notna(a) and pd.notna(b) and abs(a - b) < 1e-6)
     changed = {k: v for k, v in ov.items() if not same(v, defaults[k])}
+    if all_in_box is not None:  # fix 24e
+        changed["all_in"] = all_in_box / 100
+        defaults["all_in"] = float(base.all_in)
     loan_ov = {k: v for k, v, d in [("today_noi", today_noi, float(x.noi_test)), ("test_date", pd.Timestamp(test_date), x.test_date)]
                if (abs(v - d) > 0.5 if k == "today_noi" else v != d)}
     st.markdown("**Flag cutoffs**")
@@ -196,7 +207,7 @@ def show(k, v):
         return "none" if pd.isna(v) else f"{v * 100:.1f}%"
     if k in ("ltv_max", "stale_ltv", "stale_value_drop"):
         return f"{v * 100:.0f}%"
-    if k in ("cap", "spread", "cost_pct"):
+    if k in ("cap", "spread", "cost_pct", "all_in"):
         return f"{v * 100:.2f}%"
     if k == "noi_growth":
         return export.pct_yr(v)
@@ -231,13 +242,10 @@ with result_box:
                          unsafe_allow_html=True)
     st.caption(cur.be_note + (" Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else ""))
     chips = " ".join(f":red-badge[{n}]" for k, n in ui.FLAG_NAMES.items() if fl[k]) or ":green-badge[No flags]"
-    st.markdown(chips + (" :gray-badge[Rollover (context)]" if fl["f_rollover"] else "")
-                + (" :gray-badge[Payment step-up]" if fl["f_step_up"] else ""))
+    st.markdown(chips + (" :gray-badge[Payment step-up]" if fl["f_step_up"] else ""))
     if export.ss_history(full):
         st.caption(export.ss_history(full))
     reasons = [f"{n}: {fl[k.replace('f_', 'why_')]}" for k, n in ui.FLAG_NAMES.items() if fl[k]]
-    if fl["f_rollover"]:
-        reasons.append(f"Rollover (context, not predictive in backtest): {fl['why_rollover']}")
     if fl["f_step_up"]:
         reasons.append(f"Payment step-up (context): {fl['why_step_up']}")
     for t in reasons:
@@ -290,6 +298,6 @@ with st.expander("Scenarios"):
 with st.expander("Download"):
     st.download_button("Download one-page PDF", export.loan_pdf(full, ui.ASOF), f"refi_gap_{loan_id}.pdf", "application/pdf")
     if x.ptype not in ("OF", "RT", "IN", "WH", "MU", "HC"):
-        st.caption("Rollover and NOI-at-risk apply only to office, retail, industrial, warehouse, mixed use and healthcare.")
+        st.caption("NOI at risk applies only to office, retail, industrial, warehouse, mixed use and healthcare.")
     st.caption(f"Flag source: filing accession {orig.accession} (CIK {orig.cik}), filed {orig.filing_date}.")
 ui.footer()

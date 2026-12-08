@@ -1,46 +1,79 @@
-"""Screen 3: gap heatmap (vintage x coupon band) and maturity wall by quarter, stacked by flag."""
+"""Screen 3: CMBS market view. Maturity wall by quarter (refi gap vs covered by a new loan, flag chips that filter it) and
+the refi gap heatmap by origination year and coupon (fixes 17, 18, 19, 20; Nick 2026-12-07)."""
 import numpy as np
 import pandas as pd
-import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 import ui
 
+from rgr import refi, terms
 from rgr.filters import PTYPES
 
-ui.header("Market view", "Where the refinance gap sits, by vintage and coupon, and when it comes due.")
+r_all = ui.results(noi_basis=ui.current_basis())
+ranked_all = r_all[r_all.bucket == "ranked"]
+ui.header("CMBS market view", "Where the refinance gap sits and when it comes due. " + terms.scope_line(ranked_all.balloon.sum() / 1e9))
 noi_basis = ui.noi_basis(st)
 r = ui.results(noi_basis=noi_basis)
 ranked = r[r.bucket == "ranked"].copy()
-types = st.multiselect("Property type", sorted(ranked.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
+f1, f2 = st.columns(2)
+types = f1.multiselect("Property type", sorted(ranked.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
+market = f2.selectbox("Market (metro)", ui.markets(), help=ui.MARKET_HELP)
 if types:
     ranked = ranked[ranked.ptype.isin(types)]
+if market != ui.ALL_MARKETS:
+    ranked = ranked[ranked.cbsa_title == market]
+basis_name = refi.NOI_BASES[noi_basis]
 
-st.subheader("Refi gap by vintage and coupon")
-st.caption("Cell = total gap / total balloon for the loans in the cell (loans with no gap count as zero). Hover for loan count.")
-edges = [0, 3, 4, 5, 6, 7, 100]
-labels = ["<3%", "3-4%", "4-5%", "5-6%", "6-7%", "7%+"]
-ranked["coupon_band"] = pd.cut(ranked.rate * 100, edges, labels=labels, right=False)
-ranked["vintage"] = ranked.orig_date.dt.year
-ranked["gap_pos"] = ranked.gap.clip(lower=0)
-h = ranked.groupby(["vintage", "coupon_band"], observed=True).agg(gap=("gap_pos", "sum"), balloon=("balloon", "sum"), n=("loan_id", "size")).reset_index()
-h["gap_share"] = np.where(h.balloon > 0, h.gap / h.balloon * 100, np.nan)
-grid = h.pivot(index="vintage", columns="coupon_band", values="gap_share").reindex(columns=labels)
-counts = h.pivot(index="vintage", columns="coupon_band", values="n").reindex(index=grid.index, columns=labels)
-fig = px.imshow(grid.round(1), text_auto=".0f", aspect="auto", color_continuous_scale=["#FFFFFF", "#9DB4CF", "#1F3A5F"],
-                labels={"x": "Current coupon", "y": "Origination year", "color": "Gap % of balloon"})
-fig.update_traces(customdata=counts.fillna(0).to_numpy()[..., None], hovertemplate="%{y} / %{x}: %{z:.1f}% gap, %{customdata[0]:.0f} loans<extra></extra>")
+# ----- maturity wall -----
+st.subheader(f"CMBS maturity wall by quarter ({basis_name} NOI)")
+CHIPS = {"Hidden stress": "f_hidden_stress", "Stale value": "f_stale_value", "NOI at risk": "f_noi_at_risk", "Refi gap": "f_refi_gap"}
+picked = st.pills("Show only loans with these flags (combine to narrow)", list(CHIPS), selection_mode="multi",
+                  format_func=lambda n: f"{n}: {terms.FLAG_SHORT[n]}")
+w = ranked[ranked.test_date <= pd.Timestamp(ui.ASOF) + pd.DateOffset(years=10)].copy()
+for n in picked or []:
+    w = w[w[CHIPS[n]]]
+w["quarter"] = w.test_date.dt.to_period("Q")
+w["gap_pos"] = w.gap.clip(lower=0).clip(upper=w.balloon)
+q = w.groupby("quarter").agg(balloon=("balloon", "sum"), gap=("gap_pos", "sum"), loans=("loan_id", "size"),
+                             with_gap=("gap", lambda s: int((s > 0).sum())))
+q = q.reindex(pd.period_range(pd.Period(ui.ASOF, "Q"), pd.Period(pd.Timestamp(ui.ASOF) + pd.DateOffset(years=10), "Q")), fill_value=0)
+x = q.index.astype(str)
+hover = [f"{lbl}: {n:,} loans, {g:,} with a gap" for lbl, n, g in zip(x, q.loans, q.with_gap)]
+fig = go.Figure([go.Bar(x=x, y=q.gap / 1e9, name="Refi gap", marker_color="#B23A3A", hovertext=hover, hovertemplate="%{hovertext}<br>Refi gap $%{y:.2f}bn<extra></extra>"),
+                 go.Bar(x=x, y=(q.balloon - q.gap) / 1e9, name="Covered by a new loan", marker_color="#C9CED6", hovertext=hover,
+                        hovertemplate="%{hovertext}<br>Covered $%{y:.2f}bn<extra></extra>")])
+fig.update_layout(barmode="stack", yaxis_title="Balloon due ($bn)", xaxis_title="Test-date quarter", legend_title_text="",
+                  xaxis={"tickmode": "array", "tickvals": [v for v in x if v.endswith("Q1")], "ticktext": [v[:4] for v in x if v.endswith("Q1")]})
 st.plotly_chart(fig, width="stretch")
+st.caption(f"{len(w):,} loans, ${w.balloon.sum() / 1e9:,.1f}bn of balloons due in the next 10 years; ${w.gap_pos.sum() / 1e9:,.1f}bn of it is refi gap. "
+           "Each bar = balloons due that quarter: red = refi gap (what a new loan can't cover), gray = covered by a new loan.")
+for n in CHIPS:
+    st.caption(f"**{n}:** {terms.FLAG_DEFS[n]}")
 
-st.subheader("Maturity wall by quarter")
-order = ["f_refi_gap", "f_hidden_stress", "f_stale_value", "f_noi_at_risk"]
-st.caption("Balloon $ by test-date quarter. Each loan counted once, under its first flag in this order: "
-           + ", ".join(ui.FLAG_NAMES[k] for k in order) + "; otherwise 'No flag'.")
-first = np.select([ranked[k] for k in order], [ui.FLAG_NAMES[k] for k in order], "No flag")
-w = ranked.assign(flag=first, quarter=ranked.test_date.dt.to_period("Q").astype(str))
-w = w[w.test_date <= pd.Timestamp(ui.ASOF) + pd.DateOffset(years=10)]
-wall = w.groupby(["quarter", "flag"]).balloon.sum().div(1e9).reset_index(name="balloon_bn")
-fig2 = px.bar(wall, x="quarter", y="balloon_bn", color="flag", labels={"balloon_bn": "Balloon ($bn)", "quarter": "Test-date quarter"},
-              category_orders={"flag": [ui.FLAG_NAMES[k] for k in order] + ["No flag"]},
-              color_discrete_sequence=["#B23A3A", "#E07B39", "#E3B23C", "#6C8EBF", "#D9DEE5"])
+# ----- heatmap -----
+st.subheader(f"CMBS refi gap by vintage and coupon ({basis_name} NOI)")
+cut = ranked_all.balloon.quantile(0.99)  # fixed threshold over all ranked loans, so filters don't move it
+big = ranked[ranked.balloon > cut]
+h0 = ranked[ranked.balloon <= cut].copy()
+edges, labels = [0, 3, 4, 5, 6, 7, 100], ["<3%", "3-4%", "4-5%", "5-6%", "6-7%", "7%+"]
+h0["coupon_band"] = pd.cut(h0.rate * 100, edges, labels=labels, right=False)
+h0["vintage"] = h0.orig_date.dt.year
+h0["gap_pos"] = h0.gap.clip(lower=0)
+h = h0.groupby(["coupon_band", "vintage"], observed=True).agg(gap=("gap_pos", "sum"), balloon=("balloon", "sum"), n=("loan_id", "size")).reset_index()
+years = list(range(int(h0.vintage.min()), int(h0.vintage.max()) + 1)) if len(h0) else []
+piv = lambda col: h.pivot(index="coupon_band", columns="vintage", values=col).reindex(index=labels, columns=years)
+n, gap, bal = piv("n").fillna(0), piv("gap"), piv("balloon")
+share = (gap / bal * 100).where(n >= 5)
+text = np.where(n >= 10, share.round(0).astype("Int64").astype(str) + "%", np.where(n >= 5, share.round(0).astype("Int64").astype(str) + "% n<10", ""))
+custom = np.dstack([n.to_numpy(), gap.fillna(0).to_numpy() / 1e6, bal.fillna(0).to_numpy() / 1e6])
+fig2 = go.Figure(go.Heatmap(z=share.to_numpy(), x=[str(y) for y in years], y=labels, text=text, texttemplate="%{text}", customdata=custom,
+                            colorscale=[[0, "#FFFFFF"], [0.5, "#9DB4CF"], [1, "#1F3A5F"]], colorbar={"title": "Gap % of balloon"},
+                            hovertemplate="Originated %{x}, coupon %{y}<br>%{customdata[0]:.0f} loans<br>Refi gap $%{customdata[1]:,.1f}M"
+                                          "<br>Balloon $%{customdata[2]:,.1f}M<extra></extra>", hoverongaps=False))
+fig2.update_layout(xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]}, yaxis_title="Current coupon")
 st.plotly_chart(fig2, width="stretch")
+st.caption("Each box = combined refi gap / combined balloon for all loans with that origination year and coupon. Loans with no gap count as zero. "
+           "Boxes with fewer than 5 loans are blank; 5-9 loans are marked n<10.")
+st.caption(f"Left out of this heatmap only: {len(big):,} loans with balloons above ${cut / 1e6:,.0f}M (the 99th percentile of all ranked loans), "
+           f"${big.balloon.sum() / 1e9:,.1f}bn of balloons, so a few very large loans don't color a whole box.")
 ui.footer()

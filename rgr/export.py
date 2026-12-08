@@ -15,6 +15,64 @@ def to_csv(df):
     return df.to_csv(index=False).encode("utf-8")
 
 
+SUMMARY = {"name": "Property", "city": "City", "state": "State", "type": "Property type", "cbsa_title": "Metro", "test_date": "Test date",
+           "test_basis": "Test date is", "whole_bal": "Balance now ($)", "balloon": "Balloon ($)", "max_loan": "Max new loan ($)",
+           "gap_show": "Refi gap ($)", "surplus": "Surplus ($)", "gap_pct_show": "Refi gap % of balloon", "binding": "Binding test",
+           "break_even": "Break-even rate", "noi_basis": "NOI basis", "flags": "Flags", "reason": "Reason", "deals": "Deal(s)", "loan_id": "Loan ID"}
+DROP_FULL = ["group", "f_rollover", "why_rollover"]
+
+
+def summary_csv(df, meta):
+    """Fix 25: the on-screen columns plus test date, NOI basis, binding test, max new loan, flags and one reason line;
+    glossary headers; $ to whole dollars, % to one decimal. First line states data as-of, NOI basis, hurdle basis, filters."""
+    from rgr.filters import PTYPES
+    d = df.copy()
+    d["type"] = d.ptype.map(PTYPES).fillna(d.ptype)
+    d["reason"] = [answer_sentence(r) for r in d.to_dict("records")]
+    d["test_basis"] = d.test_basis.map(basis_text)
+    d["test_date"] = d.test_date.dt.strftime("%Y-%m-%d")
+    d["gap_show"] = d.gap.clip(lower=0)
+    d["surplus"] = (-d.gap).clip(lower=0)
+    d["gap_pct_show"] = (d.gap_pct.clip(lower=0) * 100).round(1)
+    d["break_even"] = [refi.break_even_text(r) for r in d.to_dict("records")]
+    for c in ["whole_bal", "balloon", "max_loan", "gap_show", "surplus"]:
+        d[c] = d[c].round(0).astype("Int64")
+    out = d[list(SUMMARY)].rename(columns=SUMMARY)
+    return (pd.DataFrame([[meta]]).to_csv(index=False, header=False) + out.to_csv(index=False)).encode("utf-8")
+
+
+def full_csv(df):
+    """Every field (rollover columns dropped, fix 22) for the 'Download full data' button."""
+    return to_csv(df.drop(columns=DROP_FULL, errors="ignore"))
+
+
+FIELD_DOC = {
+    "loan_id": "Tool's loan id: deal name + asset number of the representative piece", "deal": "Deal of the representative piece",
+    "deals": "All public deals holding a piece of the loan", "pieces": "Each public piece: deal #asset (note type, current balance)",
+    "name": "Property name (Schedule AL propertyName)", "ptype": "Property type code (Schedule AL propertyTypeCode)",
+    "cbsa_title": "Metro (CBSA) from the zip: Census ZCTA-county and CBSA delineation files", "orig_date": "Origination date",
+    "test_date": f"Test date: maturity, or the {terms.ARD} (later post-modification maturity if moved)",
+    "test_basis": "What the test date is (ARD = anticipated repayment date)", "rate": "Current coupon (decimal)",
+    "whole_bal": "Current whole-loan balance ($), all pari passu pieces", "balloon": "Balloon: amount owed at the test date ($)",
+    "noi_test": "Today's NOI used ($), annualized", "ncf_test": "Today's NCF used ($)", "noi_at_test": "NOI at the test date on the flat basis",
+    "max_loan": "Max new loan, flat NOI basis ($)", "max_loan_proj": "Max new loan, projected NOI basis ($)",
+    "gap": "Refi gap, flat NOI basis ($; negative = surplus)", "gap_proj": "Refi gap, projected NOI basis ($; negative = surplus)",
+    "gap_pct": "Refi gap / balloon, flat (decimal)", "gap_pct_proj": "Refi gap / balloon, projected (decimal)",
+    "binding": "Binding test, flat basis", "binding_proj": "Binding test, projected basis", "growth_proj": "Projected NOI growth rate (decimal per year)",
+    "dscr_min": "Min DSCR hurdle", "dy_min": "Min debt yield hurdle", "ltv_max": "Max LTV hurdle", "cap": "Cap rate for the LTV test",
+    "spread": "Spread over the index", "all_in": "All-in rate of the new loan", "be_rate": "Break-even all-in rate (blank = n/a)",
+    "be_note": "Break-even explanation", "bucket": "ranked / distressed / insufficient data", "bucket_reason": "Why the loan is in its bucket",
+    "f_hidden_stress": "Hidden stress flag", "f_refi_gap": "Refi gap flag (flat)", "f_refi_gap_proj": "Refi gap flag (projected)",
+    "f_stale_value": "Stale value flag", "f_noi_at_risk": "NOI at risk flag", "f_step_up": "Payment step-up (context)",
+    "dscr_now": "Today's NCF / current whole-loan debt service", "noi_basis": "NOI basis used for the gap columns on screen",
+}
+
+
+def field_dictionary(df):
+    cols = [c for c in df.columns if c not in DROP_FULL]
+    return to_csv(pd.DataFrame({"Field": cols, "Meaning": [FIELD_DOC.get(c, "engine working field; see Methods and sources") for c in cols]}))
+
+
 def _latin1(text):
     """fpdf core fonts are latin-1 only: fold accents, drop anything else."""
     t = unicodedata.normalize("NFKD", str(text)).replace("–", "-").replace("—", "-").replace("’", "'").replace("\u2212", "-").replace("\u2192", "->")
@@ -30,7 +88,7 @@ def _pct(x, d=2):
 
 
 NO_DEBT = terms.NO_DEBT.lower()
-WHEN = {"maturity": "at maturity", "ARD": "at the ARD", "post-modification maturity": "at the modified maturity"}
+WHEN = {"maturity": "at maturity", "ARD": f"at the {terms.ARD}", "post-modification maturity": "at the modified maturity"}
 
 
 def max_loan_text(v):

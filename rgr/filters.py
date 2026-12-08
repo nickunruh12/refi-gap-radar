@@ -55,6 +55,8 @@ def apply_filters(df, f):
         m &= df.state.isin([s.upper() for s in f["states"]])
     if "cbsa" in f:
         m &= df.cbsa_title.fillna("").str.contains(f["cbsa"], case=False, regex=False)
+    if f.get("market") and f["market"] != "All markets":
+        m &= df.cbsa_title == f["market"]
     if "ptypes" in f:
         m &= df.ptype.isin(f["ptypes"])
     year = df.orig_date.dt.year
