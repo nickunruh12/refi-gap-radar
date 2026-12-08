@@ -249,7 +249,7 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
   - w: not reproduced (noi_basis was documented); added 8 field entries.
   - x: tenant junk cleaned.
 - Headline (projected): 3,341 / $20.66bn -> 3,314 / $19.95bn. Flat: 3,726 / $21.14bn -> 3,691 / $20.45bn. Hidden stress 379 -> 331. By end-2028: 834 / $4.91bn -> 822 / $4.81bn.
-- Backtest: refi gap projected 2.13x -> 2.20x, flat 1.82x -> 1.87x, hidden stress 4.02x -> 3.88x.
+- Backtest: refi gap projected 2.13x -> 2.20x, flat 1.82x -> 1.87x, hidden stress 4.02x -> 3.88x. The refi-gap rise is the population (80 loans left the observed set; old flags on the surviving loans already give 2.19x), not a better flag; say so if the pitch quotes the change.
 - Details and top 10: outputs/qa/rerun_2026-12-08.md. 153 tests pass (24 new in tests/test_fixes_1208.py), ruff clean, all Stage 1 gates PASS.
 
 ## Needs Nick

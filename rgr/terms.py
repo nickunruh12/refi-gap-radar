@@ -28,7 +28,7 @@ GLOSSARY = {
                    "warehouse, mixed use and healthcare only).",
     "Payment step-up": "Interest-only ends before the test date, so the payment rises to principal and interest (context, not a flag).",
     "Distressed today": "Excluded from ranking: payment status 30+ days late or worse (status 1-6), with the special servicer, "
-                        f"modified, or matured or past the {ARD} and unpaid.",
+                        f"modified, or matured or past the {ARD} and unpaid (including loans whose date passed before the data date with no payoff reported yet).",
     "Became distressed": "Backtest outcome after December 2023: transferred to special servicing, 60+ days delinquent or "
                          f"non-performing, matured or past the {ARD} and unpaid, modified or extended, or liquidated.",
 }
@@ -115,7 +115,7 @@ def _word(m):
     w, before = m.group(0), m.string[:m.start()]
     if w in STATES and re.search(r"(,|- ) ?$", before):  # 'MOAB, UT', 'PAVILION - NV'
         return w
-    if w in SMALL and before.strip():
+    if w in SMALL and before.strip() and m.string[m.end():].strip():  # 'BUILDING A' keeps its last letter upper
         return w.lower()
     if w in STREET_ABBR:
         return w[0] + w[1:].lower()
@@ -130,7 +130,8 @@ def tidy_name(name):
     if not isinstance(name, str) or not re.search(r"[A-Z]", name) or re.search(r"[a-z]", name):
         return name
     out = re.sub(r"(?<![0-9'])[A-Z]+", _word, name)  # a word after a digit (5TH) or apostrophe (MACY'S) is a suffix
-    return re.sub(r"(?<=[0-9'])[A-Z]+", lambda m: m.group(0).lower(), out)
+    out = re.sub(r"(?<=[0-9'])[A-Z]+", lambda m: m.group(0).lower(), out)
+    return re.sub(r"\b(O'|Mc)([a-z])", lambda m: m[1] + m[2].upper(), out)  # O'Hare, McDonald's
 
 
 def tidy_tenant(name):

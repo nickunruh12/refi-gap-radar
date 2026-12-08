@@ -1,7 +1,6 @@
 """Screen 4: one private loan. Upload a PDF (AI extraction) or type the terms; one Run click commits every value.
 With no existing loan in the documents (a sale OM), the page runs sizing mode instead of the refi test (fix 6).
 Every input key carries a generation number, bumped by Reset all and by each extraction, so no value carries over."""
-import re
 
 import pandas as pd
 import streamlit as st
@@ -63,12 +62,10 @@ def val(k):
 
 
 def num(s):
-    """Parse a typed number: commas, $ and % allowed (fix 4)."""
-    if s is None:
-        return None
-    s = re.sub(r"[^0-9.\-]", "", str(s))
+    """Parse a typed or extracted number: commas, $, % and K / M / bn / million allowed (fixes 4, 40f).
+    Anything else is None (left blank for the user), never a number read without its scale."""
     try:
-        return float(s)
+        return private.parse_amount(None if s is None else str(s).replace("%", ""))
     except ValueError:
         return None
 

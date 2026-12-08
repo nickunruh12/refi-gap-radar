@@ -38,9 +38,9 @@ q = w.groupby("quarter").agg(balloon=("balloon", "sum"), gap=("gap_pos", "sum"),
 q = q.reindex(pd.period_range(pd.Period(ui.ASOF, "Q"), pd.Period(pd.Timestamp(ui.ASOF) + pd.DateOffset(years=10), "Q")), fill_value=0)
 x = q.index.astype(str)
 hover = [f"{lbl}: {n:,} loans, {g:,} with a gap" for lbl, n, g in zip(x, q.loans, q.with_gap)]
-fig = go.Figure([go.Bar(x=x, y=q.gap / 1e9, name="Refi gap", marker_color="#B23A3A", hovertext=hover, hovertemplate="%{hovertext}<br>Refi gap $%{y:.2f}bn<extra></extra>"),
+fig = go.Figure([go.Bar(x=x, y=q.gap / 1e9, name="Refi gap", marker_color="#B23A3A", hovertext=hover, hovertemplate="%{hovertext}<br>Refi gap $%{y:.1f}bn<extra></extra>"),
                  go.Bar(x=x, y=(q.balloon - q.gap) / 1e9, name="Covered by a new loan", marker_color="#C9CED6", hovertext=hover,
-                        hovertemplate="%{hovertext}<br>Covered $%{y:.2f}bn<extra></extra>")])
+                        hovertemplate="%{hovertext}<br>Covered $%{y:.1f}bn<extra></extra>")])
 fig.update_layout(barmode="stack", yaxis_title="Balloon due ($bn)", xaxis_title="Test-date quarter", legend_title_text="",
                   xaxis={"tickmode": "array", "tickvals": [v for v in x if v.endswith("Q1")], "ticktext": [v[:4] for v in x if v.endswith("Q1")]})
 st.plotly_chart(fig, width="stretch")

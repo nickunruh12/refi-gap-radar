@@ -63,8 +63,10 @@ panel = [
     ("IO months remaining", io_now, f"as of the {d8(x.report_end)} report"),
     ("Amortization term", "none (interest-only)" if pd.isna(x.amort_term) or x.amort_term == 0
      else f"{terms.months(x.amort_term)} ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
-    ("Original balance, public pieces" if companion > 0 else "Original whole-loan balance", ui.m(x.whole_orig_amt),
-     f"originalLoanAmount summed over the {x.n_rows:.0f} public pieces" if x.n_rows > 1 else "originalLoanAmount"),
+    ("Original balance, public pieces" if companion > 0 else "Original whole-loan balance",
+     ui.m(x.whole_orig_amt) + (" (estimated)" if x.get("orig_amt_est") else ""),
+     (f"originalLoanAmount summed over the {x.n_rows:.0f} public pieces" if x.n_rows > 1 else "originalLoanAmount")
+     + ("; where a piece files one property's allocated amount below today's balance, its balance at securitization is used" if x.get("orig_amt_est") else "")),
     *([("Original whole loan (estimated)", ui.m(x.whole_orig_amt * x.whole_bal / x.balance_public),
         "estimated: public original x (current whole loan / current public pieces)")]
       if companion > 0 and pd.notna(x.whole_orig_amt) else []),

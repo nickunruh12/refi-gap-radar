@@ -19,7 +19,7 @@ RESERVE_SOURCE = "S&P Global Ratings CMBS criteria (2025-08-21), low end of rang
 
 REQUIRED = ["ptype", "zip", "orig_date", "rate", "rate_type", "amort_term", "io_term", "mat", "noi"]
 
-SUFFIX = {"k": 1e3, "m": 1e6, "mm": 1e6, "mn": 1e6, "b": 1e9, "bn": 1e9}
+SUFFIX = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
 
 
 def parse_amount(text):

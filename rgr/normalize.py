@@ -338,9 +338,11 @@ def reconcile_groups(d):
     # service points to a loan over 2% larger, the size is unknown and scope() keeps the loan out of the ranking.
     fb = has & ~s_has
     d.loc[fb, "whole_bal"] = d.loc[fb, "public_piece_sum"]
-    d.loc[fb, "whole_bal_method"] = "pari passu: whole loan size not in public data (no securitization NCF / DSCR); public pieces only"
+    d.loc[fb, "whole_bal_method"] = ("pari passu: sum of public pieces (no securitization NCF / DSCR; the servicer's debt service "
+                                     "does not point to a larger loan)")
     d["whole_size_unknown"] = fb & (chosen.map(best.implied_whole_bal).reindex(d.index) > d.public_piece_sum * 1.02)
-    d.loc[d.whole_size_unknown, "whole_bal_method"] += ("; the servicer's debt service implies notes outside the public deals "
+    d.loc[d.whole_size_unknown, "whole_bal_method"] = ("pari passu: whole loan size not in public data (no securitization NCF / DSCR); "
+                                                       "public pieces only; the servicer's debt service implies notes outside the public deals "
                                                         "(about $" + (chosen.map(best.implied_whole_bal) / 1e6).round(0).astype(int).astype(str) + "M in all)")
     d.loc[has, "implied_whole_ds"] = chosen.map(best.implied_whole_ds).values  # fix 40i: hidden stress keeps the servicer's debt service
     s_g = d.loc[s_has, "group"]
@@ -393,6 +395,7 @@ def collapse(d):
     d["deals"] = d.deal.groupby(d.group).transform(lambda s: "; ".join(sorted(set(s))))
     d["pieces_orig"] = (d.orig_amt / 1e6).round(3).astype(str).groupby(d.group).transform(lambda s: "; ".join(s))  # same order as pieces
     d["whole_orig_amt"] = d.orig_amt.groupby(d.group).transform("sum", min_count=1)  # public pieces only
+    d["orig_amt_est"] = d.orig_amt_source.str.startswith("estimated").groupby(d.group).transform("any")  # any piece corrected (fix 40g)
     rep = d.assign(_has_noi=d.noi_ann.notna() | d.noi_sec.notna()).sort_values(["_has_noi", "bal"], ascending=False)
     rep = rep.drop_duplicates("group").drop(columns="_has_noi").copy()
     rep["balance_public"] = rep.public_piece_sum

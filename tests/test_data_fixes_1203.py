@@ -73,7 +73,7 @@ def _pp_group(implied, io_full=True):
 def test_full_io_pieces_sum_beats_annualization_noise():
     """Nick 2026-12-06: 3 Park's ratio method gave $183.13M (+0.62%, partial-year debt service annualized); pieces sum to $182.0M."""
     d = _pp_group(183_130_867.85)
-    assert (d.whole_bal == 182e6).all() and d.whole_bal_method.str.contains("public pieces").all()  # fix 40a: no securitization data here
+    assert (d.whole_bal == 182e6).all() and d.whole_bal_method.str.contains("sum of public pieces").all()
 
 
 def test_real_companion_or_amortizing_kept():

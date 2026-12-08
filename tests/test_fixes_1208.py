@@ -39,7 +39,8 @@ def test_a_no_scale_up_without_securitization_data(r):
     assert rog.whole_bal == rog.balance_public == 50e6
     ranked = r[r.bucket == "ranked"]
     assert not ranked.whole_bal_method.fillna("").str.contains("recent debt service / piece debt service").any()
-    fb = ranked[ranked.whole_bal_method.fillna("").str.contains("not in public data")]
+    assert not ranked.whole_bal_method.fillna("").str.contains("not in public data").any()  # size-unknown loans are never ranked
+    fb = ranked[ranked.whole_bal_method.fillna("").str.contains("sum of public pieces \\(no securitization")]
     assert len(fb) and (fb.whole_bal == fb.balance_public).all()
 
 
@@ -77,9 +78,9 @@ def test_e_matured_before_data_date_not_ranked(r):
 
 def test_f_private_amounts_and_checks():
     assert private.parse_amount("182M") == 182e6 and private.parse_amount("$1.2bn") == 1.2e9
-    assert private.parse_amount("650K") == 650e3 and private.parse_amount("182,000,000") == 182e6 and private.parse_amount(" ") is None
+    assert private.parse_amount("650K") == 650e3 and private.parse_amount("182,000,000") == 182e6 and private.parse_amount("$1.2 million") == 1.2e6 and private.parse_amount(" ") is None
     with pytest.raises(ValueError):
-        private.parse_amount("182 million")
+        private.parse_amount("182 zillion")
     bad = private.input_problems({"coupon": 47.5, "mat": pd.Timestamp("2020-06-01").date(), "orig": pd.Timestamp("2021-01-01").date()}, ASOF)
     assert len(bad) == 3 and "coupon 47.5%" in bad[0] and "already matured" in bad[1] and "after the maturity" in bad[2]
     assert private.input_problems({"coupon": 6.25, "mat": pd.Timestamp("2030-06-01").date(), "orig": pd.Timestamp("2020-06-01").date()}, ASOF) == []
@@ -91,7 +92,13 @@ def test_g_allocated_original_amount_replaced(r):
     amt, src = nz.original_amount(L)
     assert list(amt) == [15.1e6, 50e6] and src[0].startswith("estimated") and src[1] == "reported"
     wal = one(r, "Walgreens - 8706 West Hillsborough")
-    assert wal.whole_orig_amt == 15.1e6 and wal.orig_amt_source.startswith("estimated")
+    assert wal.whole_orig_amt == 15.1e6 and wal.orig_amt_source.startswith("estimated") and wal.orig_amt_est
+    assert one(r, "Walmart Neighborhood Market - Prairieville").orig_amt_est  # corrected sibling piece, representative row reads "reported"
+    at = _app()
+    at.session_state["loan_id"] = wal.loan_id
+    at.switch_page("pages/2_Loan_detail.py").run()
+    assert not at.exception
+    assert any("$15.1M (estimated)" in d.value.to_string() for d in [*at.dataframe, *at.table])
 
 
 def test_h_original_rate_100x_small():
@@ -168,6 +175,8 @@ def test_r_portfolio_label(r):
 def test_s_title_case(r):
     assert terms.tidy_name("ONE NORTH WACKER") == "One North Wacker" and terms.tidy_name("MGM GRAND") == "MGM Grand"
     assert terms.tidy_name("636 11TH AVE") == "636 11th Ave" and terms.tidy_name("COMFORT SUITES - MOAB, UT") == "Comfort Suites - Moab, UT"
+    assert [terms.tidy_name(s) for s in ("BUILDING A", "O'HARE CENTER", "MCDONALD'S PLAZA", "MACY'S")] == [
+        "Building A", "O'Hare Center", "McDonald's Plaza", "Macy's"]
     assert terms.tidy_name("Rogers (bentonville) Embassy Suites") == "Rogers (bentonville) Embassy Suites"  # mixed case kept
     caps = r.name.dropna()[~r.name.dropna().str.contains("[a-z]")]
     assert len(caps) < 50  # only acronym-only names (VVF, NCDC) stay upper; was 3,938
