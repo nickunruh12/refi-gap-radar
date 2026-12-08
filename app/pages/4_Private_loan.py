@@ -11,7 +11,8 @@ from rgr import ai, cohort, export, flags, growth, private, refi, terms
 from rgr.filters import PTYPES
 from rgr.normalize import LONG_LEASE_TYPES
 
-ui.header("Private loan", "Test one loan you hold with the same engine and defaults used for the public loans.")
+ui.header("Private loan", "Upload an OM, rent roll, T-12 or loan documents, or type the numbers in. If there's a loan, see whether it "
+          "can refinance at maturity. If there isn't, see how much debt the property supports.")
 st.caption("Files you upload are sent to the Anthropic API for extraction and are not stored by this tool. One property per run; up to about 100 pages per file.")
 ss = st.session_state
 ss.setdefault("gen", 0)

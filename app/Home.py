@@ -19,15 +19,16 @@ c4.metric("Balloons of loans with a gap", f"${gap.balloon.sum() / 1e9:,.1f}bn")
 st.caption(f"Separate, not ranked: {int((r.bucket == 'distressed').sum()):,} distressed today, "
            f"{int((r.bucket == 'insufficient data').sum()):,} with insufficient data.")
 
-st.subheader("Screens")
-for page, label, text in [
-    ("pages/1_Screen.py", "Screen", "Filter and rank loans by refi gap; flags; CSV export; plain-English query box."),
-    ("pages/2_Loan_detail.py", "Loan detail", "Step-by-step math, scenarios, structure toggles, overrides, PDF."),
-    ("pages/3_CMBS_market_view.py", "CMBS market view", "Maturity wall by quarter; refi gap by origination year and coupon; market filter."),
-    ("pages/4_Private_loan.py", "Private loan", "Upload a PDF or type in one loan you hold; same engine; sizing mode when there is no loan."),
-    ("pages/5_Backtest.py", "Backtest", "December 2023 flags against what happened through November 2026."),
-    ("pages/6_Methods_and_sources.py", "Methods and sources", "Every default with its source and as-of date; glossary."),
-]:
-    st.page_link(page, label=label)
-    st.caption(text)
+st.subheader("Start here")  # fix 28: three cards, numbers pulled live
+cards = [("pages/3_CMBS_market_view.py", "See the market", f"Where the ${gap.gap.sum() / 1e9:,.1f}bn gap sits and when it comes due."),
+         ("pages/1_Screen.py", "Find the loans", "Rank, filter or ask in plain English."),
+         ("pages/4_Private_loan.py", "Test your own deal", "Upload an OM or loan docs.")]
+for col, (page, label, text) in zip(st.columns(3), cards):
+    with col.container(border=True):
+        st.page_link(page, label=f"**{label}**")
+        st.caption(text)
+h1, h2, h3 = st.columns([2, 1, 1.4])
+h1.markdown("How we know it works:")
+h2.page_link("pages/5_Backtest.py", label="Backtest")
+h3.page_link("pages/6_Methods_and_sources.py", label="Methods and sources")
 ui.footer()
