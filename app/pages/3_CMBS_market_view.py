@@ -69,14 +69,20 @@ n, gap, bal = piv("n").fillna(0), piv("gap"), piv("balloon")
 share = (piv("gap_w") / piv("bal_w") * 100).where(n >= 5)
 text = np.where(n >= 10, share.round(0).astype("Int64").astype(str) + "%", np.where(n >= 5, share.round(0).astype("Int64").astype(str) + "% n<10", ""))
 custom = np.dstack([n.to_numpy(), gap.fillna(0).to_numpy() / 1e6, bal.fillna(0).to_numpy() / 1e6])
-fig2 = go.Figure(go.Heatmap(z=share.to_numpy(), x=[str(y) for y in years], y=labels, text=text, texttemplate="%{text}", customdata=custom,
-                            colorscale=[[0, "#FFFFFF"], [0.5, "#9DB4CF"], [1, "#1F3A5F"]], colorbar={"title": "Gap % of balloon"},
-                            hovertemplate="Originated %{x}, coupon %{y}<br>%{customdata[0]:.0f} loans<br>Refi gap $%{customdata[1]:,.1f}M"
-                                          "<br>Balloon $%{customdata[2]:,.1f}M<extra></extra>", hoverongaps=False))
+HOVER = ("Originated %{x}, coupon %{y}<br>%{customdata[0]:.0f} loans<br>Refi gap $%{customdata[1]:,.1f}M"
+         "<br>Balloon $%{customdata[2]:,.1f}M<extra></extra>")
+xs = [str(y) for y in years]
+thin = share.where(n < 10)  # fix 33d: 5-9 loans drawn in neutral gray, number kept, so color only marks reliable boxes
+fig2 = go.Figure([go.Heatmap(z=share.where(n >= 10).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}", customdata=custom,
+                             colorscale=[[0, "#FFFFFF"], [0.5, "#9DB4CF"], [1, "#1F3A5F"]], colorbar={"title": "Gap % of balloon"},
+                             hovertemplate=HOVER, hoverongaps=False),
+                  go.Heatmap(z=thin.notna().astype(float).where(thin.notna()).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}",
+                             customdata=custom, colorscale=[[0, "#E3E6EA"], [1, "#E3E6EA"]], showscale=False, hovertemplate=HOVER,
+                             hoverongaps=False)])
 fig2.update_layout(xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]}, yaxis_title="Current coupon")
 st.plotly_chart(fig2, width="stretch")
 st.caption("Each box = combined refi gap / combined balloon for all loans with that origination year and coupon. Loans with no gap count as zero. "
-           "Boxes with fewer than 5 loans are blank; 5-9 loans are marked n<10.")
+           "Boxes with fewer than 5 loans are blank; boxes with 5-9 loans are gray and marked n<10 (too few loans to read).")
 st.caption(f"Every loan included. Loans over {ui.m(cut, 0)} ({n_big} loans) count as {ui.m(cut, 0)} here so one loan can't set a box's color. "
            "Hover shows the true dollars and loan count.")
 ui.footer()

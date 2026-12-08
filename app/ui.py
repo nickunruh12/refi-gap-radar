@@ -46,7 +46,7 @@ def hurdle_basis(where=st.sidebar, key="median_hurdles"):
     return "median" if on else "limit"
 
 
-def noi_basis(where=st.sidebar):
+def noi_basis(where=st.sidebar, caption=True):
     """'NOI basis' toggle shared by Home, Screen and Market view. Kept in a plain session key so it survives visiting a
     page without the widget (Streamlit drops widget state there). Shows the active basis as a caption."""
     keys = list(refi.NOI_BASES)
@@ -59,7 +59,8 @@ def noi_basis(where=st.sidebar):
                             "for the loan's type and metro (history, not a forecast). Flat (stress): today's NOI held to the test date.")
     basis = keys[list(refi.NOI_BASES.values()).index(pick)]
     st.session_state["noi_basis"] = basis
-    st.caption(basis_caption(basis))
+    if caption:
+        st.caption(basis_caption(basis))
     return basis
 
 
@@ -115,12 +116,14 @@ def backtest():
     return pd.read_parquet(ROOT / "data/backtest/backtest_loans.parquet")
 
 
-def header(title, subtitle=None):
+def header(title, subtitle=None, asof=True):
+    """asof=False: the page shows the as-of date itself (Home, fix 33e); the footer always carries the full note."""
     st.set_page_config(page_title=f"Refi Gap Radar | {title}", layout="wide")
     st.title(title)
     if subtitle:
         st.markdown(subtitle)
-    st.caption(ASOF_NOTE)
+    if asof:
+        st.caption(ASOF_NOTE)
 
 
 def footer():

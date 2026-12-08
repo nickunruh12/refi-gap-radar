@@ -122,3 +122,30 @@ def test_sizing_sources_cite_value_used():
     assert "bank practice" in a.loc["Min DSCR", "Source"] and "bank practice" in a.loc["Max LTV", "Source"]
     assert a.loc["Min debt yield", "Value"] == "not tested" and "calibrated" not in a.loc["Min debt yield", "Source"]
     assert any("5-year forward Treasury" in str(mk.value) for mk in at.markdown if str(mk.value).startswith("**New loan"))
+
+
+def test_home_numbers_first_and_heatmap_gray():
+    """Fix 33e: Home metric label plain, NOI toggle in the sidebar, as-of / basis / scope in one line. 33d: n<10 boxes gray."""
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    assert not at.exception
+    assert [mt.label for mt in at.metric][:2] == ["Loans ranked", "With a refi gap"]
+    assert any(r.label == "NOI basis" for r in at.sidebar.radio)
+    line = [c.value for c in at.main.caption if c.value.startswith("Data as of 2026-12-01.")]
+    assert len(line) == 1 and "NOI basis" in line[0] and "Public CMBS conduit loans" in line[0]
+    at.switch_page("pages/3_CMBS_market_view.py").run()
+    assert not at.exception
+    import base64
+    import json
+    import numpy as np
+
+    def arr(z):  # plotly ships numpy arrays as {"dtype", "bdata", "shape"}
+        if isinstance(z, dict):
+            a = np.frombuffer(base64.b64decode(z["bdata"]), dtype=z["dtype"])
+            return a.reshape([int(x) for x in str(z["shape"]).split(",")]) if "shape" in z else a
+        return np.asarray(z, float)
+    color, gray = json.loads(at.get("plotly_chart")[1].proto.spec)["data"]
+    zc, zg, t = arr(color["z"]), arr(gray["z"]), np.asarray(color["text"])
+    assert not (~np.isnan(zc) & ~np.isnan(zg)).any()  # a box is colored or gray, never both
+    assert ((~np.isnan(zg)) == np.char.endswith(t.astype(str), "n<10")).all()
+    assert (~np.isnan(zg)).any() and (~np.isnan(zc)).any()

@@ -5,19 +5,18 @@ import ui
 from rgr import refi, terms
 
 ui.header("Refi Gap Radar", "Which CMBS loans cannot refinance at maturity, by how much, and why: every public CMBS conduit loan tested "
-          "against forward rates and today's lending standards.")
-basis = ui.noi_basis(st)
+          "against forward rates and today's lending standards.", asof=False)
+basis = ui.noi_basis(st.sidebar, caption=False)  # fix 33e: toggle in the sidebar, numbers first
 r = ui.results(noi_basis=basis)
 ranked = r[r.bucket == "ranked"]
 gap = ranked[ranked.gap > 0]
-st.caption(terms.scope_line(ranked.balloon.sum() / 1e9))
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Loans ranked", f"{len(ranked):,}", help="Active loans with financials, outside defeasance, co-ops and the distressed bucket")
-c2.metric(f"With a refi gap ({refi.NOI_BASES[basis]} NOI)", f"{len(gap):,}")
+c2.metric("With a refi gap", f"{len(gap):,}", help=f"On the {refi.NOI_BASES[basis]} NOI basis (sidebar)")
 c3.metric("Total refi gap", f"${gap.gap.sum() / 1e9:,.1f}bn", help=terms.GLOSSARY["Refi gap"])
 c4.metric("Balloons of loans with a gap", f"${gap.balloon.sum() / 1e9:,.1f}bn")
-st.caption(f"Separate, not ranked: {int((r.bucket == 'distressed').sum()):,} distressed today, "
-           f"{int((r.bucket == 'insufficient data').sum()):,} with insufficient data.")
+st.caption(f"Data as of 2026-12-01. {refi.NOI_BASES[basis]} NOI basis. {terms.scope_line(ranked.balloon.sum() / 1e9)} Separate, not ranked: "
+           f"{int((r.bucket == 'distressed').sum()):,} distressed today, {int((r.bucket == 'insufficient data').sum()):,} with insufficient data.")
 
 st.subheader("Start here")  # fix 28: three cards, numbers pulled live
 cards = [("pages/3_CMBS_market_view.py", "See the market", f"Where the ${gap.gap.sum() / 1e9:,.1f}bn gap sits and when it comes due."),
