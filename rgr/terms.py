@@ -1,6 +1,8 @@
 """One glossary for the whole tool (fix 16, Nick 2026-12-07). Every page, table header, caption, PDF and CSV takes its
 wording from here so a term means the same thing everywhere."""
 
+import math
+
 ASOF = "2026-12-01"
 TODAY = f"today (data as of {ASOF})"
 ARD = "anticipated repayment date"
@@ -51,7 +53,7 @@ def scope_line(balloon_bn):
 def money(x, d=1):
     """Dollars for display (fixes 27c, 31): under $1M in thousands ($661K), else millions ($1.2M); the sign goes before
     the dollar sign (-$0.1M)."""
-    if x is None or x != x:
+    if x is None or math.isnan(x):
         return "not found"
     sign, a = ("-" if x < 0 else ""), abs(x)
     if a < 0.5:
