@@ -121,7 +121,7 @@ def test_bucket_tabs_readable_headers_and_money_in_millions():
         rows = r[r.bucket == bucket]
         t = ui.bucket_table(rows)
         assert list(t.columns) == ["Property", "City", "State", "Type", "Test date", "Balance ($M)", "Deal(s)", "Reason"]
-        assert t["Balance ($M)"].max() == round(rows.whole_bal.max() / 1e6, 2)
+        assert t["Balance ($M)"].max() == round(rows.whole_bal.max() / 1e6, 1)  # fix 40o: $M to 1 decimal
         assert "None" not in ui.blank(t).to_html()
 
 

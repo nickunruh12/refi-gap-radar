@@ -20,7 +20,7 @@ def ranked():
 def test_answer_sentence_cases(ranked):
     dscr = ranked[(ranked.gap > 0) & (ranked.binding == "DSCR") & (ranked.max_loan > 0)].iloc[0].to_dict()
     s = export.answer_sentence(dscr)
-    assert s.startswith(f"Can't refinance: short ${dscr['gap'] / 1e6:,.1f}M ({dscr['gap_pct']:.0%} of the balloon)")
+    assert s.startswith(f"Can't refinance: short ${dscr['gap'] / 1e6:,.1f}M ({dscr['gap_pct'] * 100:.1f}% of the balloon)")  # fix 40t: one decimal
     assert "Debt service coverage limits the new loan" in s
     assert f"today's cash flow covers {dscr['dscr_now']:.2f}x of debt service" in s
     ok = ranked[ranked.gap < 0].iloc[0].to_dict()
@@ -37,7 +37,7 @@ def test_negative_max_loan_never_shown(ranked):
     cells = {c[0]: c for c in export.card_cells(neg)}
     assert cells["Max new loan"][1] == "$0" and cells["Max new loan"][2] == "cash flow can't support any debt"
     rows = {k: v for k, v, _ in export.loan_rows(neg)}
-    assert rows["Max new loan"] == "$0.00M (cash flow can't support any debt)"
+    assert rows["Max new loan"] == "$0 (cash flow can't support any debt)"  # fix 40o
     assert cells["Refi gap"][3] == "red"
     ok = {c[0]: c for c in export.card_cells(ranked[ranked.gap < 0].iloc[0].to_dict())}
     assert ok["Refi gap"][1] == "Refinances" and ok["Refi gap"][3] == "green"
@@ -171,8 +171,10 @@ PARK = "BENCHMARK-2019-B9-MORTGAGE-TRUST-1"
 def test_park_default_header_and_lines():
     at = _detail(PARK)
     assert at.header[0].value == "Results - Default Scenario"
-    assert _scenario(at) == ("Like-for-like refi \u00b7 tested at maturity (Dec 2028) \u00b7 275 bp over matching Treasury (7.90% all-in) "
-                             "\u00b7 NOI grown at property's historical rate (\u22120.98%/yr)")
+    assert _scenario(at) == ("Like-for-like refi \u00b7 tested at maturity (Dec 2028) \u00b7 277 bp over matching Treasury (7.92% all-in) "
+                             "\u00b7 NOI grown at property's historical rate (\u22120.90%/yr)")
+    # fix 40: office spread 2.75% -> 2.77% (fix 40h added BBCMS 2025-5C37 / 2026-5C40 loans to calibration); NYC office growth
+    # median -0.98% -> -0.90% (fix 40c merged 55 Prospect Street into one loan: 101 -> 100 loans in the cell)
     assert _sizing(at) == "Sized on DSCR 1.42x / DY 11.1% / LTV 66% (lender limits: 10th/90th pct of recent office loans)"
     assert not at.info
 
@@ -200,7 +202,7 @@ def test_park_whole_loan_fields():
     panel = next(d.value for d in at.dataframe if "Field" in d.value.columns).set_index("Field")
     assert "Original balance" not in panel.index
     assert panel.loc["Original whole-loan balance", "Value"] == "$182.0M"
-    assert panel.loc["Current whole-loan balance", "Value"].startswith("$182.0M (senior pari passu notes; subordinate B-notes and mezzanine")
+    assert panel.loc["Current whole-loan balance", "Value"].startswith("$182.0M (senior pari passu notes only; B-notes and mezzanine are excluded")
     assert "Companion note not in a public deal" not in panel.index
     assert panel.loc["NOI when the loan was made", "Value"].startswith("$18.3M (underwritten, financials as of 2018-09-30)")
     assert panel.loc["NCF when the loan was made", "Value"] == "$16.1M"

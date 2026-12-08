@@ -222,13 +222,44 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Pari passu whole loan = piece original x (NCF / DSCR at securitization) / piece payment at origination x paydown; old recent-debt-service method only as fallback; floor at public pieces; cap 80% of securitization value; method in whole_bal_method. Loan detail and Methods say "senior pari passu notes; subordinate B-notes and mezzanine are not in public data and may add to the balloon".
 - Projected gap $32.45bn / 3,416 loans -> $20.66bn / 3,341; flat $32.88bn / 3,808 -> $21.14bn / 3,726; by end-2028 $9.39bn -> $4.91bn; hidden stress 380 -> 379. Backtest refi gap lift 2.27x -> 2.13x (projected), 2.0x -> 1.82x (flat). Full table in outputs/qa/rerun_2026-12-07.md. 129 tests pass, ruff clean.
 
+## Fix round 8 2026-12-08 (fix 40 a-x, 12/8 full audit; FIXES_2026-12-08.md)
+- Correctness (rgr/normalize.py unless noted):
+  - a: no whole-loan scale-up without securitization NCF / DSCR. Those loans use the public pieces. Where the servicer's debt service implies notes outside the public deals, the loan goes to insufficient data (79 loans, incl. Rogers Embassy Suites and MGM Grand).
+  - c: new link keys in group_keys (name + origination + same maturity or same coupon) join Orlando Office Portfolio, 636 11th Ave, Centre 425 Bellevue, 55 Prospect Street and THE MC.
+  - d: noi_source names the NOI at securitization (rgr/growth.py).
+  - e: test date before the data date = distressed tab, "payoff not yet reported" (8 ranked loans).
+  - g: original_amount uses the balance at securitization where the filing has an allocated amount.
+  - h: original_rate reads 100x-small coupons as percent.
+  - i: implied_whole_ds now comes from the same filing as the NCF. Park West Village is back on hidden stress; 48 false flags are off, and each new DSCR equals the servicer's reported DSCR.
+  - Also: ties in the view choice now go to the largest piece (they had depended on row order).
+- Display:
+  - b: senior-notes label and Methods.
+  - f: Private loan K/M/bn amounts and input checks (rgr/private.py parse_amount, input_problems).
+  - j: stale-value text without an appraisal.
+  - k: "test can't run" for no-NOI loans.
+  - l, q, r: "Name not reported", spelled-out types, "(portfolio, N properties)" (rgr/terms.py display_name, type_name; app/ui.py labels).
+  - m: "1 month".
+  - n: no "-0.0%" / "-0.00x".
+  - o: $M to 1 decimal everywhere; Screen $bn to 1 decimal; "$0".
+  - p: commas in counts.
+  - s: title case for ALL-CAPS names (applied in 05_results).
+  - t: gap % to one decimal in the answer sentence.
+  - u: "fully amortizes" band removed.
+  - v: Clear question filters empties the box.
+  - w: not reproduced (noi_basis was documented); added 8 field entries.
+  - x: tenant junk cleaned.
+- Headline (projected): 3,341 / $20.66bn -> 3,314 / $19.95bn. Flat: 3,726 / $21.14bn -> 3,691 / $20.45bn. Hidden stress 379 -> 331. By end-2028: 834 / $4.91bn -> 822 / $4.81bn.
+- Backtest: refi gap projected 2.13x -> 2.20x, flat 1.82x -> 1.87x, hidden stress 4.02x -> 3.88x.
+- Details and top 10: outputs/qa/rerun_2026-12-08.md. 153 tests pass (24 new in tests/test_fixes_1208.py), ruff clean, all Stage 1 gates PASS.
+
 ## Needs Nick
 - Presentation script docx: update 7,861 -> 7,856, 3,419 -> 3,416, 3,811 -> 3,808, hidden stress 382 -> 380 if quoted ($32.5bn / $32.9bn unchanged).
 - SSA Austin (BBCMS 2021-C10 #51): filed maturity 2034-06-06 contradicts first payment 2021-08-01 on a 120-month term; test date uses the filed maturity. Check the servicer report if it matters.
-- HEADLINE CHANGED (fix 39): pitch, deck and the drafts in deliverables/ (website_copy, ai_edge_memo, buyer_proposal, demo_script, pitch_outline) still say $32.5bn / 3,416 / $9.4bn by 2028 / 2.27x. New: $20.7bn / 3,341 / $4.9bn / 2.13x. 111 River Street no longer has a gap; don't demo it as one.
-- MGM Grand ($2,842M) still uses the old method: 5 of 6 pieces leave DSCR at securitization blank and the 6th reports a different coupon. Likely overstated like the others; check the prospectus.
+- HEADLINE CHANGED (fixes 39, 40): pitch, deck and the drafts in deliverables/ still say $32.5bn / 3,416 / $9.4bn by 2028 / 2.27x. Now: $19.9bn (Home shows $19.9bn) / 3,314 / $4.8bn by 2028 / 2.20x refi-gap lift; hidden stress 331, 3.88x. 111 River Street no longer has a gap, and Rogers Embassy Suites (the old #1) is now insufficient data; don't demo either as a gap.
+- Pitch wording for 40b (not added to the drafts): "The headline counts the senior notes that trade in public CMBS. B-notes and mezzanine aren't in public data, so for A/B loans like the GM Building ($1.47bn of A-notes in a $2.3bn mortgage) the gap is a floor."
+- MGM Grand is now in the insufficient-data tab (fix 40a): public pieces $932.0M, but the servicer's debt service implies about $2,842M and no piece reports a usable securitization DSCR. If you want it ranked, the prospectus whole-loan size would settle it.
 - 245 Park Avenue: the CSAIL 2017-CX9 row ("DEFEASED 245 Park Avenue", $54M) is a separate excluded loan, not grouped with the DBJPM piece. Probably correct (defeased note), not checked.
-- Push rounds 5-7 (round 4 already pushed): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
+- Push round 8 (rounds 5-7 pushed 12/8): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
 - Kenilworth's sizing headline changed: $658K -> $673K by default, because the bank tier now defaults to a 5-year fixed per the brief. 10-year fixed gives $661K. Update the pitch script if it quotes $658K.
 - The live extraction on Kenilworth returned only the in-place NOI; the prompt now asks for every column, but re-run it with a key to confirm $81,217 appears.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.

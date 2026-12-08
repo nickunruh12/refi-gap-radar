@@ -7,7 +7,6 @@ import streamlit as st
 import ui
 
 from rgr import refi, terms
-from rgr.filters import PTYPES
 
 ui.header("CMBS market view", "Where the refinance gap sits and when it comes due.", asof=False)
 noi_basis = ui.noi_basis(st.sidebar, caption=False)  # fix 35: toggle in the sidebar, one line under the title, like Home
@@ -16,7 +15,7 @@ ranked_all = r_all[r_all.bucket == "ranked"]
 st.caption(f"Data as of 2026-12-01. {refi.NOI_BASES[noi_basis]} NOI basis. {terms.scope_line(ranked_all.balloon.sum() / 1e9)}")
 ranked = ranked_all.copy()
 f1, f2 = st.columns(2)
-types = f1.multiselect("Property type", sorted(ranked.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
+types = f1.multiselect("Property type", sorted(ranked.ptype.dropna().unique()), format_func=terms.type_name)
 market = f2.selectbox("Market (metro)", ui.markets(), help=ui.MARKET_HELP)
 if types:
     ranked = ranked[ranked.ptype.isin(types)]

@@ -35,7 +35,7 @@ def fmt_x(v):
         return v.map(fmt_x)
     if v is None or pd.isna(v):
         return "not found"
-    return "<1.00x" if v < 1 and f"{v:.2f}" == "1.00" else f"{v:.2f}x"
+    return "<1.00x" if v < 1 and f"{v:.2f}" == "1.00" else f"{round(v, 2) + 0.0:.2f}x"  # + 0.0: no '-0.00x' (fix 40n)
 
 
 def whole_ds_now(loans):
@@ -100,9 +100,12 @@ def compute(loans, res, cutoffs=None):
     f["ltv_now"] = loans.whole_bal / v
     f["f_stale_value"] = (f.ltv_now > c["stale_ltv"]) | (f.value_gap > c["stale_value_drop"])
     neg = loans.noi_test <= 0  # fix 27c: no implied value from a negative NOI
+    # fix 40j: no appraisal at securitization = no value-change clause (was "value nan% below"); a rise reads "above"
+    drop = (f.value_gap.abs() * 100).round(0).map("{:.0f}".format)
+    vs = np.where(f.value_gap.isna(), "; no appraisal at securitization to compare",
+                  ", value " + drop + np.where(f.value_gap >= 0, "% below", "% above") + " the appraised value at securitization")
     f["why_stale_value"] = np.where(f.f_stale_value & neg, "Implied value n/a (NOI is negative): current LTV n/a", np.where(f.f_stale_value, "Implied value (NOI / " + (res.cap * 100).round(2).astype(str) + "% cap): current LTV "
-                                    + (f.ltv_now * 100).round(0).astype(str) + "%, value " + (f.value_gap * 100).round(0).astype(str)
-                                    + "% below the appraised value at securitization", ""))
+                                    + (f.ltv_now * 100).round(0).map("{:.0f}".format) + "%" + vs, ""))
 
     # NOI at risk if the largest tenant leaves (SF share applied to gross revenue)
     sf = loans[["ten1_sf", "ten2_sf", "ten3_sf"]].max(axis=1)

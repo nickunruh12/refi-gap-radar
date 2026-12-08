@@ -172,7 +172,7 @@ def test_111_river_street_detail_rows():
     assert panel.loc["Original whole-loan balance"].iloc[0] == "$77.5M"
     assert "Original whole loan (estimated)" not in panel.index
     assert panel.loc["Origination date"].iloc[0] == "2022-01-21 (estimated)"  # its 3 sibling pieces report 2022-01-21
-    assert panel.loc["Current whole-loan balance"].iloc[0].startswith("$77.5M (senior pari passu notes; subordinate B-notes")
+    assert panel.loc["Current whole-loan balance"].iloc[0].startswith("$77.5M (senior pari passu notes only; B-notes and mezzanine are excluded")
 
 
 def test_whole_loan_from_securitization_dscr():
@@ -187,10 +187,11 @@ def test_whole_loan_from_securitization_dscr():
 
 
 def test_whole_loan_cap_and_fallback():
-    """Fix 39 on constructed rows: securitization view used when present, recent view when DSCR is missing, 80% cap."""
+    """Fix 39 on constructed rows: securitization view used when present, 80% cap. Fix 40a: DSCR missing = public pieces,
+    size marked unknown (the recent view, $900M, is not used to scale up)."""
     from rgr import normalize as nz
     base = {"structure": "PP", "bal": 50e6, "orig_amt": 50e6, "orig_rate": 0.04, "io_full": True, "act360": True, "amort_term": 0.0,
-            "ncf_sec": 40e6, "dscr_sec_ncf": 2.0, "val_sec": 2e9, "implied_whole_bal": 900e6, "noi_ann": 40e6}
+            "ncf_sec": 40e6, "dscr_sec_ncf": 2.0, "val_sec": 2e9, "implied_whole_bal": 900e6, "implied_whole_ds": 30e6, "noi_ann": 40e6}
     rows = [{**base, "group": 1, "deal": "A"}, {**base, "group": 1, "deal": "B"},
             {**base, "group": 2, "deal": "C", "dscr_sec_ncf": np.nan}, {**base, "group": 2, "deal": "D", "dscr_sec_ncf": np.nan},
             {**base, "group": 3, "deal": "E", "val_sec": 400e6}, {**base, "group": 3, "deal": "F", "val_sec": 400e6}]
@@ -201,5 +202,5 @@ def test_whole_loan_cap_and_fallback():
         sec_whole_bal=(x.orig_amt * (x.ncf_sec / x.dscr_sec_ncf) / x.piece_ds_orig))))
     g = d.groupby("group").whole_bal.first()
     assert abs(g[1] - 20e6 / (0.04 * 365 / 360)) < 1  # $493.2M from securitization
-    assert g[2] == 900e6 and "missing" in d.whole_bal_method[2]
+    assert g[2] == 100e6 and "not in public data" in d.whole_bal_method[2] and d.whole_size_unknown[2]
     assert g[3] == 320e6 and "capped at 80%" in d.whole_bal_method[4]

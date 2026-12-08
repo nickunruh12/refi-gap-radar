@@ -56,6 +56,30 @@ def zero_is_missing(L, cols=ZERO_IS_MISSING):
     return L
 
 
+def original_rate(L):
+    """Original coupon (fix 40h). BBCMS 2025-5C37 and 2026-5C40 file it 100x too small (0.000494 for 4.9355%). Under 0.5%
+    it is read as a percent; where that matches the current coupon within 1 bp, the current coupon is used (the filed
+    value is also rounded), so the pari passu keys still match the sibling pieces."""
+    orig = num(L.originalInterestRatePercentage)
+    cur = num(L.reportPeriodInterestRatePercentage)
+    small = (orig > 0) & (orig < 0.005)
+    fixed = (orig * 100).where((orig * 100 - cur).abs() >= 1e-4, cur)
+    src = np.where(small, "estimated: filed original rate is 100x too small; read as a percent", "reported")
+    return orig.where(~small, fixed), src
+
+
+def original_amount(L):
+    """Original loan amount (fix 40g). Some filers (BBCMS 2021-C12, Benchmark 2022-B35, BMO 2023-5C1) file one property's
+    allocated amount as originalLoanAmount, below today's balance; there the balance at securitization is used."""
+    orig = num(L.originalLoanAmount)
+    bal = num(L.reportPeriodEndActualBalanceAmount)
+    sec = num(L.scheduledPrincipalBalanceSecuritizationAmount)
+    bad = (orig.fillna(0) < bal * 0.99) & (sec >= bal * 0.99)
+    src = np.where(bad, "estimated: balance at securitization (filed original amount is below today's balance, "
+                        "likely one property's allocated amount)", "reported")
+    return orig.where(~bad, sec), src
+
+
 def map_fields(L):
     L = zero_is_missing(L)
     d = pd.DataFrame(index=L.index)
@@ -70,9 +94,10 @@ def map_fields(L):
     d["report_end"] = dt(L.reportingPeriodEndDate)
     d["orig_date"] = dt(L.originationDate); d["first_pay"] = dt(L.firstLoanPaymentDueDate)
     d["mat"] = dt(L.maturityDate); d["mat_mod"] = dt(L.postModificationMaturityDate); d["ard"] = dt(L.hyperAmortizingDate)
-    d["orig_amt"] = num(L.originalLoanAmount); d["orig_term"] = num(L.originalTermLoanNumber)
+    d["orig_amt"], d["orig_amt_source"] = original_amount(L)
+    d["orig_term"] = num(L.originalTermLoanNumber)
     d["io_term"] = num(L.originalInterestOnlyTermNumber).fillna(0); d["amort_term"] = num(L.originalAmortizationTermNumber)
-    d["orig_rate"] = num(L.originalInterestRatePercentage)
+    d["orig_rate"], d["orig_rate_source"] = original_rate(L)
     d["rate"] = num(L.reportPeriodInterestRatePercentage).where(lambda x: x > 0, d.orig_rate)
     margin = num(L.armMarginNumber); index_rate = num(L.armIndexRatePercentage)
     floating = (L.originalInterestRateTypeCode.isin(["2", "3"]) | (margin > 0) | (index_rate > 0)
@@ -270,6 +295,14 @@ def group_keys(d):
     link(k1, named)
     link(k2, named & d.orig_date.notna() & d.piece_like)
     link(k3, d.city.notna() & d.orig_date.notna(), need_piece_across_deals=True)
+    # fix 40c: a note filed as a whole loan with a plain asset number (BANK5 2023-5YR1 #5, Orlando Office Portfolio) never
+    # meets k2. Full name | origination date, plus the same maturity or the same coupon, across deals with a note-style row.
+    # Not name + coupon + maturity together: Orlando's notes carry different coupons (7.000% and 6.809%), and 636 11th
+    # Avenue, Centre 425 Bellevue and 55 Prospect Street file different maturities for the same note.
+    k_orig = nn + "|" + d.orig_date.dt.strftime("%Y-%m-%d").fillna("")
+    ok = named & d.orig_date.notna() & ~nn.eq("DEFEASED")
+    link(k_orig + "|" + d.mat.dt.strftime("%Y-%m-%d").fillna(""), ok, need_piece_across_deals=True)
+    link(k_orig + "|" + d.orig_rate.round(5).astype(str), ok & d.orig_rate.notna(), need_piece_across_deals=True)
     # companion notes inside one deal: asset 8B / 8A-1 joins asset 8
     k4 = d.deal + "|" + d.asset.str.extract(r"^(\d+)")[0]
     link(k4, d.asset.str.match(r"^\d+([A-Z].*)?$") & d.asset.str.extract(r"^(\d+)")[0].notna())
@@ -281,7 +314,7 @@ def reconcile_groups(d):
     """One whole-loan view per pari passu group.
     Balance (fix 39): the smallest securitization view (NCF / DSCR at securitization over the piece's payment at origination,
     scaled by paydown) that covers the sum of the public pieces; else, when securitization NCF or DSCR is missing or implausible,
-    the smallest recent view (piece balance x reported debt service / piece debt service). Never below the public pieces;
+    the public pieces (fix 40a), and `whole_size_unknown` when the recent debt service implies a loan over 2% larger. Never below the public pieces;
     capped at 80% of the securitization value. Senior pari passu notes only: B-notes and mezzanine are not in public data.
     Financials: NOI / NCF / debt service go to every piece from the row with sane recent NOI and debt service, as before."""
     g = d.groupby("group")
@@ -289,8 +322,9 @@ def reconcile_groups(d):
     d["n_rows"] = g.bal.transform("size")
     d["n_deals"] = g.deal.transform("nunique")
     multi = (d.n_rows > 1) | d.structure.isin(PIECE_CODES)
+    # ties (pieces of one loan often give the same view) go to the largest piece, so the choice never depends on row order
     smallest = lambda col: (d[multi & d[col].notna() & (d[col] >= d.public_piece_sum * 0.98)]
-                            .sort_values(col).groupby("group").head(1).set_index("group"))
+                            .sort_values([col, "bal"], ascending=[True, False], kind="stable").groupby("group").head(1).set_index("group"))
     best, sec = smallest("implied_whole_bal"), smallest("sec_whole_bal")
     d["whole_bal"] = d.bal
     d["whole_bal_method"] = "trust balance (whole loan)"
@@ -298,10 +332,17 @@ def reconcile_groups(d):
     chosen = d.loc[has, "group"]
     for c in ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "ann_factor", "ds_factor", "dscr_recent_noi", "dscr_recent_ncf"]:
         d.loc[has, c] = chosen.map(best[c]).values
-    d.loc[has, "whole_bal"] = chosen.map(best.implied_whole_bal)
-    d.loc[has, "whole_bal_method"] = ("pari passu: securitization NCF or DSCR missing; whole loan = piece balance x (recent debt service / "
-                                      "piece debt service), from " + chosen.map(best.deal).astype(str) + "; smallest view covering the public pieces")
     s_has = multi & d.group.isin(sec.index)
+    # fix 40a: no scale-up without securitization data. The recent debt service can cover notes outside the public deals
+    # (Rogers Embassy Suites: a $50M piece read as $1.1bn), so the balance stays at the public pieces. Where that debt
+    # service points to a loan over 2% larger, the size is unknown and scope() keeps the loan out of the ranking.
+    fb = has & ~s_has
+    d.loc[fb, "whole_bal"] = d.loc[fb, "public_piece_sum"]
+    d.loc[fb, "whole_bal_method"] = "pari passu: whole loan size not in public data (no securitization NCF / DSCR); public pieces only"
+    d["whole_size_unknown"] = fb & (chosen.map(best.implied_whole_bal).reindex(d.index) > d.public_piece_sum * 1.02)
+    d.loc[d.whole_size_unknown, "whole_bal_method"] += ("; the servicer's debt service implies notes outside the public deals "
+                                                        "(about $" + (chosen.map(best.implied_whole_bal) / 1e6).round(0).astype(int).astype(str) + "M in all)")
+    d.loc[has, "implied_whole_ds"] = chosen.map(best.implied_whole_ds).values  # fix 40i: hidden stress keeps the servicer's debt service
     s_g = d.loc[s_has, "group"]
     d.loc[s_has, "whole_bal"] = s_g.map(sec.sec_whole_bal)
     d.loc[s_has, "whole_bal_method"] = ("pari passu: whole loan = piece original x (NCF / DSCR at securitization) / piece payment at "
@@ -383,8 +424,11 @@ def scope(d, asof):
                       "fully amortizes by the test date"], "")
     ss_open = d.ss_transfer.notna() & (d.ss_return.isna() | (d.ss_return < d.ss_transfer))
     matured = d.months_to_test < 0
+    # fix 40e: test date after the last report but before the data date (Novo Nordisk HQ, 2026-11-05): not a future refi.
+    # The filing can't say whether it was repaid, so the reason says the payoff is not yet reported.
+    lapsed = ~matured & (d.test_date < pd.Timestamp(asof))
     reasons = []
-    for st, ss, mod, mat, basis in zip(d.status, ss_open, d.modified, matured, d.test_basis):
+    for st, ss, mod, mat, lap, basis, t in zip(d.status, ss_open, d.modified, matured, lapsed, d.test_basis, d.test_date):
         r = []
         if st in DISTRESS_STATUS:
             r.append(f"payment status {st}")
@@ -394,10 +438,16 @@ def scope(d, asof):
             r.append("modified")
         if mat:
             r.append("past the anticipated repayment date, still outstanding" if basis == "ARD" else "matured, still outstanding")
+        if lap:
+            r.append(f"{'reached the anticipated repayment date' if basis == 'ARD' else 'matured'} {t:%Y-%m-%d}, before the data date; payoff not yet reported")
         reasons.append("; ".join(r))
     distress = pd.Series(reasons, index=d.index)
     no_fin = d.noi_ann.isna() & d.noi_sec.isna()
-    d["bucket"] = np.select([excl != "", distress != "", no_fin], ["excluded", "distressed", "insufficient data"], "ranked")
-    d["bucket_reason"] = np.where(excl != "", excl, np.where(distress != "", distress, np.where(no_fin, "no NOI reported (recent or at securitization)", "")))
+    unknown = d.get("whole_size_unknown", pd.Series(False, index=d.index)).fillna(False).astype(bool)  # fix 40a
+    insufficient = np.where(no_fin, "no NOI reported (recent or at securitization)",
+                            "whole loan size not in public data: the servicer's debt service implies notes outside the public deals, "
+                            "and the filings lack the securitization NCF / DSCR to size them")
+    d["bucket"] = np.select([excl != "", distress != "", no_fin | unknown], ["excluded", "distressed", "insufficient data"], "ranked")
+    d["bucket_reason"] = np.where(excl != "", excl, np.where(distress != "", distress, np.where(no_fin | unknown, insufficient, "")))
     d["partial_defeasance"] = d.defeased.eq("F")
     return d

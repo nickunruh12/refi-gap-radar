@@ -2,6 +2,7 @@
 wording from here so a term means the same thing everywhere."""
 
 import math
+import re
 
 ASOF = "2026-12-01"
 TODAY = f"today (data as of {ASOF})"
@@ -56,7 +57,7 @@ def money(x, d=1):
     if x is None or math.isnan(x):
         return "not found"
     sign, a = ("-" if x < 0 else ""), abs(x)
-    if a < 0.5:
+    if round(a / 1e3) == 0:  # under $500 rounds to $0K: show "$0" (fix 40o)
         return "$0"
     if round(a / 1e3) < 1000:
         return f"{sign}${a / 1e3:,.0f}K"
@@ -66,3 +67,80 @@ def money(x, d=1):
 def gap_text(gap, money):
     """Display a refi gap: $0 plus the surplus when negative. `money` formats dollars."""
     return money(gap) if gap > 0 else f"{money(0)} (surplus {money(-gap)})"
+
+
+TYPE_NAMES = {"MF": "Multifamily", "RT": "Retail", "OF": "Office", "LO": "Lodging", "MU": "Mixed use", "IN": "Industrial",
+              "WH": "Warehouse", "SS": "Self storage", "MH": "Manufactured housing", "HC": "Healthcare", "CH": "Co-op",
+              "SE": "Securities (defeased)", "OT": "Other", "ZZ": "Missing", "UN": "Missing"}
+
+
+def type_name(code):
+    """Property type spelled out (fix 40q): 'OF' -> 'Office'."""
+    return TYPE_NAMES.get(code, code if isinstance(code, str) else "Missing")
+
+
+def months(n):
+    """'1 month', '12 months' (fix 40m)."""
+    return f"{n:.0f} month" + ("" if round(n) == 1 else "s")
+
+
+def pct(x, d=1):
+    """Percent with no '-0.0%' (fix 40n): a value that rounds to zero shows unsigned."""
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "not found"
+    return f"{round(x * 100, d) + 0.0:.{d}f}%"
+
+
+def display_name(name, nprops=1):
+    """Property name for display (fixes 40l, 40r): 'Name not reported' when blank; '(portfolio, N properties)' when
+    the loan covers more than one property, since the filing names only one of them."""
+    blank = name is None or (isinstance(name, float) and math.isnan(name)) or not str(name).strip()
+    out = "Name not reported" if blank else str(name)
+    n = 0 if nprops is None or (isinstance(nprops, float) and math.isnan(nprops)) else int(nprops)
+    return f"{out} (portfolio, {n} properties)" if n > 1 else out
+
+
+KEEP_UPPER = {"HQ", "US", "USA", "LLC", "LP", "II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII", "NYC", "LA", "DC", "NY",
+              "CVS", "IHOP", "UPS", "MOB", "RV", "JW", "AC", "KSL", "MHC", "REIT", "TPC", "ATM", "UBS", "CT", "NJ", "NC", "SC", "TX", "CA", "FL", "NV", "AZ", "GA", "VA", "WA"}
+
+
+STATES = {"AK", "AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "MA",
+          "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "OH", "OK", "OR", "PA", "RI",
+          "SC", "SD", "TN", "TX", "UT", "VA", "VT", "WA", "WI", "WV", "WY"}
+SMALL = {"AT", "OF", "THE", "AND", "ON", "IN", "BY", "FOR", "TO", "A", "AN", "OR"}
+STREET_ABBR = {"ST", "RD", "DR", "BLVD", "PKWY", "HWY", "CTR", "PL", "LN", "TWR", "PLZ", "BLDG", "MT", "FT", "SQ", "STS", "TRL", "CRK", "XING"}
+
+
+def _word(m):
+    w, before = m.group(0), m.string[:m.start()]
+    if w in STATES and re.search(r"(,|- ) ?$", before):  # 'MOAB, UT', 'PAVILION - NV'
+        return w
+    if w in SMALL and before.strip():
+        return w.lower()
+    if w in STREET_ABBR:
+        return w[0] + w[1:].lower()
+    if w in KEEP_UPPER or not any(c in "AEIOUY" for c in w):  # acronyms: listed, or no vowel (MGM, HQ, CBD)
+        return w
+    return w[0] + w[1:].lower()
+
+
+def tidy_name(name):
+    """ALL-CAPS names to title case, acronyms kept (fix 40s): 'ONE NORTH WACKER' -> 'One North Wacker', 'MGM GRAND' ->
+    'MGM Grand', '5TH AVENUE' -> '5th Avenue'. Names with any lowercase letter are left as filed."""
+    if not isinstance(name, str) or not re.search(r"[A-Z]", name) or re.search(r"[a-z]", name):
+        return name
+    out = re.sub(r"(?<![0-9'])[A-Z]+", _word, name)  # a word after a digit (5TH) or apostrophe (MACY'S) is a suffix
+    return re.sub(r"(?<=[0-9'])[A-Z]+", lambda m: m.group(0).lower(), out)
+
+
+def tidy_tenant(name):
+    """Tenant names without filing junk (fix 40x): '( )', doubled periods, stray spaces before commas, and the filer's
+    split word in 'Framestore Commerci , Inc al' -> 'Framestore Commercial, Inc'. Empty after cleanup = None."""
+    if not isinstance(name, str):
+        return name
+    t = re.sub(r"\(\s*\)", "", name)
+    t = re.sub(r"^(.*\w) , (Inc|LLC|Corp|Co|Ltd)\.? (\w{1,3})$", r"\1\3, \2", t)
+    t = re.sub(r"\.{2,}", ".", t)
+    t = re.sub(r"\s+,", ",", t)
+    t = re.sub(r"\s{2,}", " ", t).strip(" ,;-")
+    return t or None

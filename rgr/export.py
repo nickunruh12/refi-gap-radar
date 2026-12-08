@@ -65,6 +65,10 @@ FIELD_DOC = {
     "f_hidden_stress": "Hidden stress flag", "f_refi_gap": "Refi gap flag (flat)", "f_refi_gap_proj": "Refi gap flag (projected)",
     "f_stale_value": "Stale value flag", "f_noi_at_risk": "NOI at risk flag", "f_step_up": "Payment step-up (context)",
     "dscr_now": "Today's NCF / current whole-loan debt service", "noi_basis": "NOI basis used for the gap columns on screen",
+    "noi_source": "Where the NOI used comes from: reported recent period, NOI at securitization, or estimated (grown from a stale figure)",
+    "noi_ann": "Most recent NOI reported, annualized ($)", "noi_sec": "NOI at securitization ($)", "ncf_sec": "NCF at securitization ($)",
+    "noi_at_test_proj": "NOI at the test date on the projected basis ($)", "whole_bal_method": "How the whole-loan balance was built",
+    "orig_date_source": "Origination date: reported or how it was estimated", "orig_amt_source": "Original amount: reported or estimated",
 }
 
 
@@ -80,11 +84,11 @@ def _latin1(text):
 
 
 def _money(x):
-    return terms.money(x, 2)
+    return terms.money(x)  # fix 40o: one rule, $M to 1 decimal
 
 
 def _pct(x, d=2):
-    return "not found" if pd.isna(x) else f"{x * 100:.{d}f}%"
+    return terms.pct(x, d)
 
 
 NO_DEBT = terms.NO_DEBT.lower()
@@ -93,7 +97,7 @@ WHEN = {"maturity": "at maturity", "ARD": f"at the {terms.ARD}", "post-modificat
 
 def max_loan_text(v):
     """Max new loan for display: never negative (negative NCF sizes a negative loan in the engine)."""
-    return "not found" if pd.isna(v) else f"$0.00M ({NO_DEBT})" if v <= 0 else _money(v)
+    return "not found" if pd.isna(v) else f"$0 ({NO_DEBT})" if v <= 0 else _money(v)
 
 
 def answer_sentence(r):
@@ -104,6 +108,8 @@ def answer_sentence(r):
     bal, gap, mx = g("balloon"), g("gap"), g("max_loan")
     if not bal or bal <= 0:
         return f"Nothing to refinance: the loan fully amortizes before {date}."
+    if pd.isna(mx) or pd.isna(gap):  # fix 40k: distressed loans with no NOI
+        return f"The refi test can't run: no NOI reported (recent or at securitization). Balloon {terms.money(bal)} {when}."
     if mx <= 0:
         return (f"Can't refinance: {NO_DEBT} {when}. Cash flow at the test date is {terms.money(g('ncf_at_test'))} "
                 f"against a {terms.money(bal)} balloon.")
@@ -119,7 +125,7 @@ def answer_sentence(r):
         "LTV": f"Loan-to-value limits the new loan; the balloon is {bal / g('value'):.0%} of the implied value of "
                f"{terms.money(g('value'))} (lender maximum {g('ltv_max'):.0%}).",
     }.get(g("binding"), "")
-    return f"Can't refinance: short {terms.money(gap)} ({g('gap_pct'):.0%} of the balloon) {when}. {limit}".strip()
+    return f"Can't refinance: short {terms.money(gap)} ({terms.pct(g('gap_pct'))} of the balloon) {when}. {limit}".strip()
 
 
 TESTED_AT = {"maturity": "maturity", "ARD": terms.ARD, "post-modification maturity": "modified maturity", "test date override": "chosen date"}
@@ -168,7 +174,8 @@ def card_cells(r):
     """Result card: (label, value, note, color) for balloon, max new loan, refi gap, binding test, break-even."""
     gap = r.get("gap")
     be = refi.break_even_text(r)
-    gap_cell = (("Refi gap", terms.money(gap), f"{r.get('gap_pct'):.1%} of the balloon", "red") if gap > 0
+    gap_cell = (("Refi gap", "n/a", "test can't run: no NOI", None) if pd.isna(gap) else
+                ("Refi gap", terms.money(gap), f"{terms.pct(r.get('gap_pct'))} of the balloon", "red") if gap > 0
                 else ("Refi gap", "Refinances", f"{terms.money(-gap)} to spare", "green"))
     mx = r.get("max_loan")
     return [("Balloon at test date", terms.money(r.get('balloon')), f"{pd.Timestamp(r.get('test_date')):%Y-%m-%d}", None),
@@ -195,7 +202,7 @@ def loan_rows(r):
     r['sources'] (private path) replaces the public source labels: 'entered' or the document and page (fix 8)."""
     g = r.get
     rows = [
-        ("Property", f"{g('name')} | {place_text(r)} | type {g('ptype')}", f"Schedule AL, {g('deals') or g('deal')}"),
+        ("Property", f"{terms.display_name(g('name'), g('nprops'))} | {place_text(r)} | {terms.type_name(g('ptype'))}", f"Schedule AL, {g('deals') or g('deal')}"),
         ("Test date", f"{pd.Timestamp(g('test_date')):%Y-%m-%d} ({basis_text(g('test_basis'))})", f"maturityDate, or hyperAmortizingDate ({terms.ARD})"),
         ("Whole-loan balance now", _money(g("whole_bal")), g("whole_bal_method") or ""),
         ("Coupon", _pct(g("rate"), 3), "currentInterestRatePercentage"),
@@ -230,7 +237,7 @@ def loan_pdf(r, asof):
     pdf.set_auto_page_break(True, margin=12)
     pdf.add_page()
     pdf.set_font("helvetica", "B", 14)
-    pdf.cell(0, 8, _latin1(f"Refi Gap Radar: {r.get('name')}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, _latin1(f"Refi Gap Radar: {terms.display_name(r.get('name'), r.get('nprops'))}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("helvetica", "", 8)
     pdf.cell(0, 5, _latin1(f"Data as of {asof}. Loan {r.get('loan_id')}. Flags: {r.get('flags') or 'none'}"), new_x="LMARGIN", new_y="NEXT")
     if r.get("scenario_header"):

@@ -136,7 +136,7 @@ def m(x, d=1):
 
 
 def p(x, d=1):
-    return "not found" if pd.isna(x) else f"{x * 100:.{d}f}%"
+    return "not found" if pd.isna(x) else terms.pct(x, d)
 
 
 def gm(gap):
@@ -158,10 +158,10 @@ TABLE_COLS = {"name": "Property", "city": "City", "state": "State", "ptype": "Ty
 def table(df):
     """Screen table: money in $M, gap % in percent, readable headers."""
     t = df.assign(surplus=(-df.gap).clip(lower=0), gap=df.gap.clip(lower=0), gap_pct=df.gap_pct.clip(lower=0))
-    t = t[[c for c in TABLE_COLS if c in t]].copy()
+    t = labels(t[[c for c in TABLE_COLS if c in t] + (["nprops"] if "nprops" in t else [])])
     for c in ["whole_bal", "balloon", "max_loan", "gap", "surplus"]:
         if c in t:
-            t[c] = (t[c] / 1e6).round(2)
+            t[c] = (t[c] / 1e6).round(1)
     if "gap_pct" in t:
         t["gap_pct"] = (t.gap_pct * 100).round(1)
     if "test_date" in t:
@@ -175,9 +175,18 @@ BUCKET_COLS = {"name": "Property", "city": "City", "state": "State", "ptype": "T
 
 def bucket_table(df):
     """Distressed / insufficient-data tabs: same headers and $M money as the ranked table, plus the reason."""
-    t = df[list(BUCKET_COLS)].copy()
-    t["whole_bal"] = (t.whole_bal / 1e6).round(2)
+    t = labels(df[list(BUCKET_COLS) + ["nprops"]])
+    t["whole_bal"] = (t.whole_bal / 1e6).round(1)
     return t.rename(columns=BUCKET_COLS)
+
+
+def labels(t):
+    """Display labels for a loan table (fixes 40l, 40q, 40r): property type spelled out, 'Name not reported' for a blank
+    name, '(portfolio, N properties)' after a multi-property loan's name. Drops the helper nprops column."""
+    t = t.copy()
+    t["ptype"] = t.ptype.map(terms.type_name)
+    t["name"] = [terms.display_name(n, k) for n, k in zip(t.name, t.get("nprops", pd.Series(1, index=t.index)))]
+    return t.drop(columns="nprops", errors="ignore")
 
 
 pd.set_option("styler.render.max_elements", 5_000_000)
@@ -191,6 +200,10 @@ def blank(df):
         col = df[c]
         if pd.api.types.is_datetime64_any_dtype(col):
             df[c] = col.dt.strftime("%Y-%m-%d").fillna("")
+        elif "($M)" in str(c):  # fix 40o: money in $M always to 1 decimal
+            fmt[c] = "{:,.1f}"
+        elif pd.api.types.is_integer_dtype(col):  # fix 40p: counts with thousands separators
+            fmt[c] = "{:,}"
         elif pd.api.types.is_float_dtype(col):
             whole = (col.dropna() % 1 == 0).all()
             fmt[c] = "{:,.0f}" if whole else "{:,.2f}"
@@ -301,7 +314,7 @@ def show(k, v):
     if k in ("cap", "spread", "cost_pct", "all_in"):
         return f"{v * 100:.2f}%"
     if k == "io_months":
-        return f"{v:.0f} months"
+        return terms.months(v)
     if k in ("today_noi", "reserves"):
         return m(v)
     if k == "noi_growth":

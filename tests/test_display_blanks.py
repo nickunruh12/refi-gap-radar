@@ -43,5 +43,5 @@ def test_csv_and_detail_line_blank():
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     at.session_state["loan_id"] = amf.loan_id.iloc[0]
     at.switch_page("pages/2_Loan_detail.py").run()
-    line = next(str(m.value) for m in at.markdown if str(m.value).startswith("**AMF Portfolio**"))
+    line = next(str(m.value) for m in at.markdown if str(m.value).startswith("**AMF Portfolio (portfolio, "))
     assert "nan" not in line and "None" not in line

@@ -9,7 +9,7 @@ from rgr.flags import FILTER_FLAGS
 PTYPES = {"MF": "Multifamily", "RT": "Retail", "OF": "Office", "LO": "Lodging", "MU": "Mixed use", "IN": "Industrial",
           "WH": "Warehouse", "SS": "Self storage", "MH": "Manufactured housing", "HC": "Healthcare", "OT": "Other",
           "ZZ": "Missing"}
-BANDS = ["no gap", "0-10%", "10-25%", "over 25%", "fully amortizes", "n/a"]
+BANDS = ["no gap", "0-10%", "10-25%", "over 25%", "n/a"]  # fix 40u: "fully amortizes" loans are excluded, never ranked
 
 FILTER_KEYS = {
     "test_from": ("string", "Earliest test date (maturity or anticipated repayment date), YYYY-MM"),

@@ -76,8 +76,12 @@ def grow_to_snapshot(d, asof, tables):
     d["noi_last_date"] = last_date
     when = last_date.dt.strftime("%Y-%m-%d").fillna("unknown date")
     basis = pd.Series(np.where(has_recent, "", " (securitization figures)"), index=d.index)
+    # fix 40d: no recent financials and not stale = the NOI at securitization, not a recent report; say which date it carries
+    what = np.select([d.fin_sec_date.notna(), d.val_sec_date.notna()], ["financials as of ", "no financials date; appraisal dated "],
+                     "no financials date; loan originated ")
     d["noi_source"] = np.where(last_noi.isna(), "not found",
-                               np.where(stale, "estimated, grown from " + when + basis, "reported, period ending " + when))
+                               np.where(stale, "estimated, grown from " + when + basis,
+                                        np.where(has_recent, "reported, period ending " + when, "NOI at securitization (" + what + when + ")")))
     return d
 
 

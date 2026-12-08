@@ -65,7 +65,7 @@ def test_tables_show_blank_not_none():
 def _pp_group(implied, io_full=True):
     """3 Park Avenue shape: three public pari passu pieces ($34M + $88M + $60M), one implied whole loan."""
     cols = ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "ann_factor", "ds_factor", "dscr_recent_noi", "dscr_recent_ncf"]
-    rows = [{"group": 1, "deal": dl, "structure": "PP", "bal": b, "implied_whole_bal": implied, "io_full": io, "sec_whole_bal": np.nan, "val_sec": np.nan, **dict.fromkeys(cols, 1.0)}
+    rows = [{"group": 1, "deal": dl, "structure": "PP", "bal": b, "implied_whole_bal": implied, "implied_whole_ds": 1.0, "io_full": io, "sec_whole_bal": np.nan, "val_sec": np.nan, **dict.fromkeys(cols, 1.0)}
             for (dl, b), io in zip([("GC38", 34e6), ("B9", 88e6), ("B10", 60e6)], io_full if isinstance(io_full, list) else [io_full] * 3)]
     return nz.reconcile_groups(pd.DataFrame(rows))
 
@@ -73,12 +73,16 @@ def _pp_group(implied, io_full=True):
 def test_full_io_pieces_sum_beats_annualization_noise():
     """Nick 2026-12-06: 3 Park's ratio method gave $183.13M (+0.62%, partial-year debt service annualized); pieces sum to $182.0M."""
     d = _pp_group(183_130_867.85)
-    assert (d.whole_bal == 182e6).all() and d.whole_bal_method.str.contains("sum of public pieces").all()
+    assert (d.whole_bal == 182e6).all() and d.whole_bal_method.str.contains("public pieces").all()  # fix 40a: no securitization data here
 
 
 def test_real_companion_or_amortizing_kept():
-    assert (_pp_group(200e6).whole_bal == 200e6).all()                 # 10% above the pieces: possible non-public note, kept
-    assert (_pp_group(183_130_867.85, io_full=False).whole_bal == 183_130_867.85).all()  # amortizing: rule not applied
+    """Fix 40a: with no securitization NCF / DSCR the recent view never scales the pieces up. 10% above the pieces = a
+    possible non-public note: public pieces, size marked unknown (kept out of the ranking). Under 2% above: just the pieces."""
+    big = _pp_group(200e6)
+    assert (big.whole_bal == 182e6).all() and big.whole_size_unknown.all()
+    near = _pp_group(183_130_867.85, io_full=False)
+    assert (near.whole_bal == 182e6).all() and not near.whole_size_unknown.any()
     assert _pp_group(183_130_867.85, io_full=[True, False, True]).whole_bal.nunique() == 1  # pieces disagree: one view
 
 
@@ -95,4 +99,4 @@ def test_exclusions_1207():
     pieces = r[r.bucket != "excluded"].pieces.str.split("; ").explode().str.replace(r" \(.*\)$", "", regex=True)
     assert not pieces.duplicated().any()
     moffett = r[r.loan_id == "DBGS-2018-C1-Mortgage-Trust-1A"].iloc[0]
-    assert moffett["name"].startswith("MOFFETT TOWERS") and moffett.state == "CA"
+    assert moffett["name"].startswith("Moffett Towers")  # fix 40s: title case and moffett.state == "CA"

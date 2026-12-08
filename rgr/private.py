@@ -2,6 +2,8 @@
 
 Reuses rgr.normalize (payment terms, test date, balloon) so the private and public math are identical.
 """
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -16,6 +18,33 @@ RESERVE_OTHER = (0.25, "per_sf")  # estimated: midpoint of the S&P commercial ra
 RESERVE_SOURCE = "S&P Global Ratings CMBS criteria (2025-08-21), low end of range; TI/LC not included"
 
 REQUIRED = ["ptype", "zip", "orig_date", "rate", "rate_type", "amort_term", "io_term", "mat", "noi"]
+
+SUFFIX = {"k": 1e3, "m": 1e6, "mm": 1e6, "mn": 1e6, "b": 1e9, "bn": 1e9}
+
+
+def parse_amount(text):
+    """A typed dollar amount (fix 40f): commas and $ allowed, and a K / M / MM / bn suffix ('182M' = $182,000,000).
+    Returns None when blank and raises ValueError on anything else it can't read, so '182 million' is never $182."""
+    if text is None or not str(text).strip():
+        return None
+    m = re.fullmatch(r"(-?[\d,]*\.?\d+)\s*([a-z]*)", str(text).strip().lower().lstrip("$").strip())
+    if not m or (m[2] and m[2] not in SUFFIX):
+        raise ValueError(f"can't read '{text}' as a dollar amount (type 182000000, 182M or 1.2bn)")
+    return float(m[1].replace(",", "")) * SUFFIX.get(m[2], 1)
+
+
+def input_problems(v, asof):
+    """Checks on the entered loan (fix 40f); an empty list means the inputs can run. v holds the Private loan form values:
+    coupon in percent, dates as dates."""
+    out = []
+    if v.get("coupon") is not None and not 0.5 <= v["coupon"] <= 20:
+        out.append(f"coupon {v['coupon']:g}% is outside 0.5%-20% (type the percent, e.g. 6.25)")
+    mat, orig = v.get("mat"), v.get("orig")
+    if mat and pd.Timestamp(mat) < pd.Timestamp(asof):
+        out.append(f"maturity {pd.Timestamp(mat):%Y-%m-%d} is before the data date {asof}: the loan has already matured")
+    if mat and orig and pd.Timestamp(orig) >= pd.Timestamp(mat):
+        out.append("origination date is on or after the maturity date")
+    return out
 
 
 def default_reserve(ptype, nra=None, units=None, revenue=None):

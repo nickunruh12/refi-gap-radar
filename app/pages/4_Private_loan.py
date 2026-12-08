@@ -154,7 +154,7 @@ with st.form(G("private_form")):
     with a1:
         pt_guess = val("property_type")
         row(lambda: st.selectbox("Property type", types, index=types.index(pt_guess) if pt_guess in types else None, key=G("ptype"),
-                                 format_func=lambda c: f"{c} {PTYPES[c]}"), "property_type")
+                                 format_func=terms.type_name), "property_type")
         row(lambda: st.text_input("Property name", value=val("name") or "", key=G("name")), "name")
         row(lambda: st.text_input("Zip code", value=val("zip") or "", key=G("zip")), "zip")
         row(lambda: st.text_input("State (two letters)", value=val("state") or "", key=G("state")), "state")
@@ -225,13 +225,26 @@ def tenant_rows():
     return base[base.Tenant.fillna("").astype(str).str.strip() != ""]
 
 
+MONEY_FIELDS = {"cur_bal": "Current balance", "orig_bal": "Original balance", "noi": "Annual NOI", "revenue": "Total revenue",
+                "reserves": "Reserves", "value": "Appraised value", "asking": "Asking price", "other": "Other debt due at maturity"}
+
+
+def amount(k, label, bad):
+    """Dollar box: K / M / bn suffixes read (fix 40f); anything unreadable is reported, never read as a smaller number."""
+    try:
+        return private.parse_amount(ss.get(G(k)))
+    except ValueError as e:
+        bad.append(f"{label}: {e}")
+        return None
+
+
 if run:  # validate and save the inputs; the result below is recomputed from them on every change (fixes 30, 32b)
     g = lambda k: ss.get(G(k))
+    unread = []
     v = {"ptype": g("ptype"), "name": (g("name") or "").strip(), "zip": (g("zip") or "").strip(), "state": (g("state") or "").strip().upper(),
-         "orig": g("orig"), "mat": g("mat"), "ard": g("ard"), "cur_bal": num(g("cur_bal")), "orig_bal": num(g("orig_bal")),
-         "coupon": num(g("coupon")), "rtype": g("rtype"), "io": num(g("io")), "amort": num(g("amort")), "noi": num(g(f"noi_{pick}")),
-         "nra": num(g("nra")), "units": num(g("units")), "revenue": num(g("revenue")), "reserves": num(g("reserves")),
-         "value": num(g("value")), "asking": num(g("asking")), "other": num(g("other")), "size_date": g("size_date"), "pick": pick}
+         "orig": g("orig"), "mat": g("mat"), "ard": g("ard"), "coupon": num(g("coupon")), "rtype": g("rtype"), "io": num(g("io")),
+         "amort": num(g("amort")), "nra": num(g("nra")), "units": num(g("units")), "size_date": g("size_date"), "pick": pick,
+         **{k: amount(f"noi_{pick}" if k == "noi" else k, lab, unread) for k, lab in MONEY_FIELDS.items()}}
     loan_given = any(v[k] for k in ("cur_bal", "orig_bal", "coupon", "mat"))
     need = {"property type": v["ptype"], "zip": v["zip"], "NOI": v["noi"]}
     if loan_given:
@@ -240,11 +253,12 @@ if run:  # validate and save the inputs; the result below is recomputed from the
     missing = [k for k, ok in need.items() if not ok]
     if not reviewed:
         missing.append("tick 'I've reviewed the extracted values'")
+    missing += unread + (private.input_problems(v, ui.ASOF) if loan_given else [])
     ss.private_missing = missing
     ss.private_inputs = None if missing else {**v, "mode": "refi" if loan_given else "sizing"}
 
 if ss.get("private_missing"):
-    st.error("Still needed: " + ", ".join(ss.private_missing))
+    st.error("Still needed: " + "; ".join(ss.private_missing))
 
 v = dict(ss.get("private_inputs") or {})
 if v and cands and pick != v["pick"]:  # fix 30: a new NOI choice re-runs with that NOI

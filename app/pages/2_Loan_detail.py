@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import export, flags, normalize, refi
+from rgr import export, flags, normalize, refi, terms
 
 ui.header("Loan detail")
 r = ui.results()
@@ -21,7 +21,8 @@ if asked in ids and st.session_state.get("_loan_opened") != asked:
 DEMO = "BENCHMARK-2019-B9-MORTGAGE-TRUST-1"  # fix 27b: open on 3 Park Avenue (the demo loan), else the top-ranked loan
 if st.session_state.get("loan_pick") not in ids:
     st.session_state["loan_pick"] = DEMO if DEMO in ids else pool[pool.bucket == "ranked"].loan_id.iloc[0]
-loan_id = st.selectbox("Loan", ids, key="loan_pick", format_func=lambda i: f"{names.get(i)} ({i})")
+nprops = pool.set_index("loan_id").nprops
+loan_id = st.selectbox("Loan", ids, key="loan_pick", format_func=lambda i: f"{terms.display_name(names.get(i), nprops.get(i))} ({i})")
 row = pool[pool.loan_id == loan_id].reset_index(drop=True)
 x = row.iloc[0]
 orig = x  # as filed, before the Today's NOI / Test date overrides
@@ -30,7 +31,7 @@ K = lambda name: f"{name}_{loan_id}"  # every input keyed by loan: values never 
 if x.bucket == "distressed":
     st.warning(f"Already distressed: {x.bucket_reason}. Shown for reference; not ranked.")
 place = ", ".join(t for t in [x.city, f"{x.state if pd.notna(x.state) else ''} {x.zip if pd.notna(x.zip) else ''}".strip()] if pd.notna(t) and t)
-st.markdown(f"**{x['name']}**" + (f", {place}" if place else "") + f" | type {x.ptype} | {x.deals}")
+st.markdown(f"**{terms.display_name(x['name'], x.nprops)}**" + (f", {place}" if place else "") + f" | {terms.type_name(x.ptype)} | {x.deals}")
 
 result_box = st.container()  # filled once the inputs below are read; shown first
 
@@ -44,9 +45,10 @@ def d8(t):
 
 companion = x.whole_bal - x.balance_public if x.whole_bal - x.balance_public > 0.5 else 0.0
 split = companion > 0 or x.n_rows > 1 or x.structure in normalize.PIECE_CODES
-SENIOR_NOTE = "senior pari passu notes; subordinate B-notes and mezzanine are not in public data and may add to the balloon"
+SENIOR_NOTE = ("senior pari passu notes only; B-notes and mezzanine are excluded (not in public data), so for an A/B loan the "
+               "balloon and gap are a floor")
 io_now = ("interest-only to maturity" if x.io_full
-          else f"{max(x.io_left, 0):.0f} months" if pd.notna(x.io_left) else "not found")
+          else terms.months(max(x.io_left, 0)) if pd.notna(x.io_left) else "not found")
 panel = [
     ("Coupon", ui.p(x.rate, 3), "currentInterestRatePercentage"),
     ("Rate type", x.rate_type, "rate-reset fields / ARM margin (every filer reports rate type code 1)"),
@@ -56,11 +58,11 @@ panel = [
     ("Maturity date", d8(x.mat), "maturityDate"),
     ("Anticipated repayment date", d8(x.ard), "hyperAmortizingDate"),
     ("Test date", f"{d8(x.test_date)} ({export.basis_text(x.test_basis)})", "Anticipated repayment date if any, else maturity (later post-modification maturity if moved)"),
-    ("Original term", f"{x.orig_term:.0f} months", "originalTermLoanNumber"),
-    ("IO period", "full term" if x.io_full else f"{x.io_term:.0f} months" if x.io_term > 0 else "none", "originalInterestOnlyTermNumber"),
+    ("Original term", terms.months(x.orig_term), "originalTermLoanNumber"),
+    ("IO period", "full term" if x.io_full else terms.months(x.io_term) if x.io_term > 0 else "none", "originalInterestOnlyTermNumber"),
     ("IO months remaining", io_now, f"as of the {d8(x.report_end)} report"),
     ("Amortization term", "none (interest-only)" if pd.isna(x.amort_term) or x.amort_term == 0
-     else f"{x.amort_term:.0f} months ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
+     else f"{terms.months(x.amort_term)} ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
     ("Original balance, public pieces" if companion > 0 else "Original whole-loan balance", ui.m(x.whole_orig_amt),
      f"originalLoanAmount summed over the {x.n_rows:.0f} public pieces" if x.n_rows > 1 else "originalLoanAmount"),
     *([("Original whole loan (estimated)", ui.m(x.whole_orig_amt * x.whole_bal / x.balance_public),
@@ -84,7 +86,7 @@ panel = [
 st.subheader("Existing loan")
 e1, e2 = st.columns(2)
 term_txt = ("interest-only to maturity" if x.io_full else
-            f"IO {x.io_term:.0f} months, then {x.amort_term:.0f}-month amortization" if x.io_term > 0 else f"{x.amort_term:.0f}-month amortization")
+            f"IO {terms.months(x.io_term)}, then {x.amort_term:.0f}-month amortization" if x.io_term > 0 else f"{x.amort_term:.0f}-month amortization")
 e1.markdown(f"**Coupon:** {ui.p(x.rate, 3)}, {x.rate_type}  \n"
             f"**{'Anticipated repayment date' if pd.notna(x.ard) else 'Maturity'}:** {d8(x.test_date)}" + (f" (maturity {d8(x.mat)})" if pd.notna(x.ard) else "") + "  \n"
             f"**Payments:** {term_txt}  \n"
@@ -225,6 +227,7 @@ if choices:
                f"Flat NOI stress: the Default scenario with today's NOI held flat to the test date.")
 else:
     st.caption("Flat NOI stress (the Default scenario with today's NOI held flat to the test date): " + (
+        "the refi test can't run (no NOI reported)." if pd.isna(stress.gap) else
         f"gap {ui.m(stress.gap)} ({ui.p(stress.gap_pct)} of the balloon), binding test {stress.binding}." if stress.gap > 0
         else f"refi gap $0, surplus {ui.m(-stress.gap)}."))
 
@@ -232,8 +235,8 @@ st.subheader("Details")
 with st.expander("Step by step"):
     ui.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
     st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.rate, 3)}, "
-               f"{'interest-only to the test date' if x.io_full else f'IO {x.io_term:.0f} months, amortization {x.amort_term:.0f} months'}; "
-               f"{x.months_to_test:.0f} months from the {x.report_end:%Y-%m-%d} report to the {export.basis_text(x.test_basis)} on {x.test_date:%Y-%m-%d}. "
+               f"{'interest-only to the test date' if x.io_full else f'IO {terms.months(x.io_term)}, amortization {terms.months(x.amort_term)}'}; "
+               f"{terms.months(x.months_to_test)} from the {x.report_end:%Y-%m-%d} report to the {export.basis_text(x.test_basis)} on {x.test_date:%Y-%m-%d}. "
                f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
 with st.expander("Scenarios"):
     cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**run_ov, "cap_shift": 0.005}, hurdle_basis=basis).iloc[0]

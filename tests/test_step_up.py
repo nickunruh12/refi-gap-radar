@@ -34,7 +34,7 @@ def test_synthetic_step_up(results):
 
 def test_results_scope_and_rule(results):
     s = _scope(results)
-    assert len(s) == 143 and s.f_step_up.all()
+    assert len(s) == 142 and s.f_step_up.all()  # fix 40a: Cambridge Commons (size not in public data) left the ranking
     assert not results.drop(s.index).query("bucket == 'ranked'").f_step_up.any()
     post = s.ncf_test / (s.whole_bal * engine.amort_constant(s.rate, s.amort_left))
     assert np.allclose(s.dscr_post_io, post)

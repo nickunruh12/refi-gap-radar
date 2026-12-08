@@ -249,7 +249,7 @@ def adjust_loan(row, noi=None, test_date=None):
 def amort_text(r):
     io_m, am = r["s_io_months"], r["s_amort_months"]
     return {"io": "full IO", "amortizing": f"{am / 12:.0f}-year amortization",
-            "partial": f"IO for {io_m:.0f} months, then {am / 12:.0f}-year amortization"}[r["s_amort"]]
+            "partial": f"IO for {terms.months(io_m)}, then {am / 12:.0f}-year amortization"}[r["s_amort"]]
 
 
 def index_label(r):
