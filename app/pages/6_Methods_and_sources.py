@@ -9,10 +9,10 @@ from rgr.flags import CUTOFF_LABELS, CUTOFFS, backtest_metrics
 ui.header("Methods and sources")
 r = ui.results()
 ranked = r[r.bucket == "ranked"]
-deals = r.deal.value_counts()
-st.caption(terms.scope_line(ranked.balloon.sum() / 1e9) + f" All {len(deals):,} deals are multi-loan conduit trusts (BANK, Benchmark, "
-           f"BBCMS, Wells Fargo, Morgan Stanley, JPMorgan, Citigroup, GS, CSAIL, BMO and similar shelves; median {deals.median():.0f} "
-           "loans per deal in the tool); no single-asset single-borrower deals appear in the filings used.")
+deals = pd.read_parquet(ui.ROOT / "data/processed/loans_latest.parquet", columns=["deal"]).deal.value_counts()
+st.caption(terms.scope_line(ranked.balloon.sum() / 1e9) + f" Every one of the {len(deals):,} trusts in the filings used holds several "
+           f"loans (at least {deals.min()}, median {deals.median():.0f}), on conduit shelves such as BANK, Benchmark, BBCMS, Wells Fargo, "
+           "Morgan Stanley, JPMorgan and Citigroup; no single-asset single-borrower deal appears.")
 
 st.subheader("Glossary")
 for k, v in terms.GLOSSARY.items():

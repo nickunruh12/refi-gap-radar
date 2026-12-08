@@ -48,7 +48,7 @@ panel = [
     ("Accrual basis", "Actual/360" if x.act360 else "not Actual/360", "interestAccrualMethodCode (3 = Actual/360)"),
     ("Origination date", d8(x.orig_date), "originationDate"),
     ("Maturity date", d8(x.mat), "maturityDate"),
-    ("ARD", d8(x.ard), "hyperAmortizingDate"),
+    ("Anticipated repayment date", d8(x.ard), "hyperAmortizingDate"),
     ("Test date", f"{d8(x.test_date)} ({export.basis_text(x.test_basis)})", "Anticipated repayment date if any, else maturity (later post-modification maturity if moved)"),
     ("Original term", f"{x.orig_term:.0f} months", "originalTermLoanNumber"),
     ("IO period", "full term" if x.io_full else f"{x.io_term:.0f} months" if x.io_term > 0 else "none", "originalInterestOnlyTermNumber"),

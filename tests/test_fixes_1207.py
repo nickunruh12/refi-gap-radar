@@ -128,3 +128,85 @@ def test_no_banned_words_in_user_facing_text(data):
     assert not _banned(export.summary_csv(rows.assign(noi_basis="Flat"), "meta").decode().splitlines()[1])
     for c in ["bucket_reason", "why_hidden_stress", "why_stale_value", "why_refi_gap", "why_noi_at_risk", "why_step_up", "be_note"]:
         assert not _banned(" ".join(r[c].dropna().astype(str).unique())), c
+
+
+def _at():
+    from streamlit.testing.v1 import AppTest
+    return AppTest.from_file("../app/Home.py", default_timeout=60).run()
+
+
+def test_loan_detail_all_in_box_changes_result():
+    """Fix 24e on Loan detail: typing an all-in rate replaces index + spread and moves the result."""
+    from test_app_pages import card
+    at = _at()
+    at.session_state["loan_id"] = PARK
+    at.switch_page("pages/2_Loan_detail.py").run()
+    before = card(at, "Max new loan")
+    next(n for n in at.number_input if n.label == "All-in rate (%)").set_value(6.5).run()
+    assert not at.exception, at.exception
+    assert at.header[0].value == "Results - User Override Scenario"
+    assert card(at, "Max new loan") != before
+    comp = next(t for t in at.table).value
+    row = comp[comp[""] == "All-in rate"].iloc[0]
+    assert row["User Override Scenario"] == "6.50%" and row["Default"] != "6.50%"
+
+
+def test_market_filter_and_flag_chips():
+    """Fix 18 / 19: market and type filters and every flag chip, including a combination with no loans left."""
+    r, _ = pd.read_parquet("data/processed/results_latest.parquet"), None
+    k = r[r.bucket == "ranked"]
+    mkt = k.cbsa_title.value_counts().index[1]
+    at = _at()
+    at.switch_page("pages/3_CMBS_market_view.py").run()
+    next(s for s in at.selectbox if s.label == "Market (metro)").set_value(mkt).run()
+    assert not at.exception, at.exception
+    n = int(((k.cbsa_title == mkt) & (k.test_date <= pd.Timestamp("2036-12-01"))).sum())
+    assert any(str(c.value).startswith(f"{n:,} loans") for c in at.caption)
+    at.multiselect[0].select("LO").run()
+    at.pills[0].set_value(["Hidden stress", "Stale value", "NOI at risk", "Refi gap"]).run()
+    assert not at.exception, at.exception
+    at.multiselect[0].select("SS").run()
+    at.pills[0].set_value(["Hidden stress"]).run()
+    assert not at.exception, at.exception
+    # Screen: market narrows the table and is echoed in the filters line
+    at = _at()
+    at.switch_page("pages/1_Screen.py").run()
+    next(s for s in at.sidebar.selectbox if s.label == "Market (metro)").set_value(mkt).run()
+    assert not at.exception, at.exception
+    assert [mt.value for mt in at.metric if mt.label == "Loans"] == [f"{(k.cbsa_title == mkt).sum():,}"]
+    assert len(at.dataframe) >= 3
+
+
+def test_no_banned_words_after_interaction(data):
+    """Banned words also absent after opening an anticipated-repayment-date loan with an override, and after Private runs."""
+    import re
+    r, _ = data
+    ard = r[(r.bucket == "ranked") & (r.test_basis == "ARD")].loan_id.iloc[0]
+
+    def everything(at):
+        parts = [str(e.value) for kind in ("title", "header", "subheader", "markdown", "caption", "info", "warning", "error")
+                 for e in getattr(at, kind)]
+        parts += [f"{m.label} {m.value}" for m in at.metric] + [t.value.to_string() for t in at.table]
+        parts += [e.label for e in at.expander]
+        parts += [f"{w.label} {getattr(w, 'help', '') or ''}" for kind in ("button", "selectbox", "multiselect", "text_input",
+                  "number_input", "slider", "checkbox", "radio", "date_input") for w in getattr(at, kind)]
+        for d in at.dataframe:
+            v = d.value
+            parts.append(" ".join(map(str, v.columns)))
+            parts += [v[c].astype(str).str.cat(sep=" ") for c in v.columns if c not in ("Property", "Tenant", "Deal(s)", "City")]
+        return " ".join(parts)
+
+    at = _at()
+    at.session_state["loan_id"] = ard
+    at.switch_page("pages/2_Loan_detail.py").run()
+    next(n for n in at.number_input if n.label == "Min DSCR (x)").set_value(1.4).run()
+    assert not at.exception and not _banned(everything(at)), _banned(everything(at))
+    from test_app_pages import _private
+    a1 = _private(_at(), ptype="OF", **{"Zip code": "10001", "Origination date": "2019-06-01", "Maturity date": "2029-06-01",
+                  "Current balance ($)": "50,000,000", "Coupon (%)": "4.5", "Interest-only months (original)": "120",
+                  "Amortization months (0 = full interest-only)": "0", "Annual NOI ($)": "4,000,000", "NRA (SF)": "200,000"})
+    a2 = _private(_at(), ptype="MF", **{"Zip code": "44108", "State (two letters)": "OH", "Annual NOI ($)": "64,180", "Units / rooms": "6"})
+    for a in (a1, a2):
+        txt = everything(a)
+        assert not _banned(txt), _banned(txt)
+        assert not re.search(r"rollover", txt, re.IGNORECASE)
