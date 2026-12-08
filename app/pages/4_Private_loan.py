@@ -17,7 +17,7 @@ st.caption("Files you upload are sent to the Anthropic API for extraction and ar
 ss = st.session_state
 ss.setdefault("gen", 0)
 ss.setdefault("upl", 0)
-CLEAR = ("ex", "private_result", "private_growth", "private_missing", "private_mode")
+CLEAR = ("ex", "private_inputs", "private_growth", "private_missing")
 
 
 def reset_all():
@@ -107,11 +107,13 @@ st.subheader("NOI basis")
 rank = {k: i for i, k in enumerate(ai.NOI_KINDS)}
 cands = [dict(c, amount=num(c.get("amount")), months_covered=num(c.get("months_covered"))) for c in (ex.get("noi_candidates") or [])]
 cands = sorted([c for c in cands if c["amount"]], key=lambda c: rank.get(c["kind"], 9))
+cands = [c for i, c in enumerate(cands) if (c["kind"], c["amount"]) not in {(e["kind"], e["amount"]) for e in cands[:i]}]  # drop repeats
 noi_default, noi_note, kind = None, "entered", "entered"
 if cands:
-    pick = st.selectbox("NOI basis (default precedence: T-12 actual > in-place > Year 1 pro forma)", range(len(cands)), key=G("noi_pick"),
-                        format_func=lambda i: f"{ai.NOI_KIND_TEXT.get(cands[i]['kind'], cands[i]['kind'])}: ${cands[i]['amount']:,.0f}"
-                                              f" ({cands[i].get('document')} p.{cands[i].get('page')})")
+    pick = st.radio("NOI basis: every NOI found in the documents (default: T-12 actual, then in-place, then Year 1 pro forma)",
+                    range(len(cands)), key=G("noi_pick"),
+                    format_func=lambda i: f"{cands[i]['kind']}: ${cands[i]['amount']:,.0f}, {cands[i].get('document')} p.{cands[i].get('page')}",
+                    help="Switching re-runs the result.")
     c = cands[pick]
     months = c.get("months_covered") or 12
     noi_default, factor = private.annualize_t12(c["amount"], months) if months != 12 else (c["amount"], 1.0)
@@ -178,11 +180,10 @@ with st.form(G("private_form")):
     o3.text_input("Total revenue ($/yr)", value=fmt(num(val("total_revenue"))), key=G("revenue"))
     o4.text_input("Reserves ($/yr), NOI to NCF", key=G("reserves"),
                   help="Blank = default: S&P per-unit / per-SF / % of revenue by type, else the type's median NCF / NOI from the filings (estimated).")
-    o5, o6, o7, o8 = st.columns(4)
+    o5, o6, o7, _ = st.columns(4)
     o5.text_input("Appraised value ($)", value=fmt(num(val("appraised_value"))), key=G("value"))
     o6.text_input("Asking price ($)", value=fmt(num(val("asking_price"))), key=G("asking"), help="Sizing mode uses it as the value for the LTV test.")
     o7.text_input("Other debt due at maturity ($), added to the balloon", value=fmt(num(val("other_debt_at_maturity"))), key=G("other"))
-    o8.text_input("All-in rate (%)", key=G("all_in"), help="Blank = forward index + spread. When filled it replaces both for the new loan.")
 
     st.markdown("**Rent roll**")
     tenants = pd.DataFrame(ex.get("tenants") or [], columns=["name", "sf", "lease_expiration", "annual_rent"])[["name", "sf", "lease_expiration", "annual_rent"]]
@@ -223,14 +224,13 @@ def tenant_rows():
     return base[base.Tenant.fillna("").astype(str).str.strip() != ""]
 
 
-if run:
+if run:  # validate and save the inputs; the result below is recomputed from them on every change (fixes 30, 32b)
     g = lambda k: ss.get(G(k))
     v = {"ptype": g("ptype"), "name": (g("name") or "").strip(), "zip": (g("zip") or "").strip(), "state": (g("state") or "").strip().upper(),
          "orig": g("orig"), "mat": g("mat"), "ard": g("ard"), "cur_bal": num(g("cur_bal")), "orig_bal": num(g("orig_bal")),
          "coupon": num(g("coupon")), "rtype": g("rtype"), "io": num(g("io")), "amort": num(g("amort")), "noi": num(g(f"noi_{pick}")),
          "nra": num(g("nra")), "units": num(g("units")), "revenue": num(g("revenue")), "reserves": num(g("reserves")),
-         "value": num(g("value")), "asking": num(g("asking")), "other": num(g("other")), "all_in": num(g("all_in")),
-         "size_date": g("size_date")}
+         "value": num(g("value")), "asking": num(g("asking")), "other": num(g("other")), "size_date": g("size_date"), "pick": pick}
     loan_given = any(v[k] for k in ("cur_bal", "orig_bal", "coupon", "mat"))
     need = {"property type": v["ptype"], "zip": v["zip"], "NOI": v["noi"]}
     if loan_given:
@@ -239,111 +239,187 @@ if run:
     missing = [k for k, ok in need.items() if not ok]
     if not reviewed:
         missing.append("tick 'I've reviewed the extracted values'")
-    if pro_forma and not accept_pf:
-        missing.append("accept the Year 1 pro forma NOI (or pick another NOI basis)")
     ss.private_missing = missing
-    ss.private_result = None
-    if not missing:
-        res_amt, res_label = private.default_reserve(v["ptype"], v["nra"], v["units"], v["revenue"])
-        if v["reserves"] is not None:
-            res_amt, res_label = v["reserves"], "entered"
-        elif pd.isna(res_amt):  # fix 7: no units / NRA / revenue -> type median NCF / NOI, labeled estimated
-            res_amt, res_label = private.ncf_ratio_reserve(v["ptype"], v["noi"], ui.results())
-        basis_txt = noi_note if cands and v["noi"] == noi_default else "entered"
-        p_growth = (ss.private_growth or 0.0) / 100
-        if not loan_given:
-            ss.private_mode = "sizing"
-            cal = ui.calibration()
-            ncf = v["noi"] - res_amt
-            out = []
-            for when in (pd.Timestamp(ui.ASOF), pd.Timestamp(v["size_date"])):
-                yrs = max((when - pd.Timestamp(ui.ASOF)).days / 365.25, 0)
-                grow = (1 + p_growth) ** yrs
-                tier_guess = private.size_property(v["ptype"], v["state"], v["noi"] * grow, ncf * grow, v["asking"], 0.065,
-                                                   ui.recent_originations(), cal)["tier"]
-                rate, rate_lbl = (v["all_in"] / 100, "all-in rate set by user") if v["all_in"] else private.sizing_rate(when, tier_guess, v["ptype"], cal, ui.ASOF)
-                s = private.size_property(v["ptype"], v["state"], v["noi"] * grow, ncf * grow, v["asking"], rate, ui.recent_originations(), cal)
-                out.append({**s, "when": when, "rate_lbl": rate_lbl, "noi": v["noi"] * grow, "ncf": ncf * grow})
-            ss.private_result = {"mode": "sizing", "runs": out, "noi_basis": basis_txt, "reserves": res_amt, "res_label": res_label,
-                                 "name": v["name"] or "Private property", "ptype": v["ptype"], "growth": p_growth}
-        else:
-            ss.private_mode = "refi"
-            top = tenant_rows().sort_values("Square feet", ascending=False).head(3)
-            top = top.assign(**{"Lease expiration": top["Lease expiration"].replace("", None)})
-            f = {"name": v["name"], "ptype": v["ptype"], "zip": v["zip"], "state": v["state"], "orig_date": v["orig"], "mat": v["mat"],
-                 "ard": v["ard"], "cur_bal": v["cur_bal"], "orig_bal": v["orig_bal"], "rate": v["coupon"] / 100, "rate_type": v["rtype"],
-                 "io_term": v["io"] or 0, "amort_term": v["amort"] or 0, "noi": v["noi"], "reserves": res_amt, "other_debt": v["other"],
-                 "value": v["value"], "nra": v["nra"], "units": v["units"], "revenue": v["revenue"],
-                 "tenants": [{"name": t["Tenant"], "sf": t["Square feet"], "exp": t["Lease expiration"]} for _, t in top.iterrows()]}
-            d = private.build_loan(f, ui.ASOF, ui.zip_map())
-            ov = {"noi_growth": p_growth, **({"all_in": v["all_in"] / 100} if v["all_in"] else {})}
-            res = refi.run(d, ui.calibration(), ui.ASOF, overrides=ov)
-            fl = flags.compute(d.assign(rev_sec=float("nan")), res).iloc[0]
-            src = {"Property": source_of("name", v["name"]) if v["name"] else "entered",
-                   "Test date": source_of("ard_date" if v["ard"] else "maturity_date", str(v["ard"] or v["mat"])),
-                   "Whole-loan balance now": source_of("current_balance", v["cur_bal"]) if v["cur_bal"] else
-                   f"{source_of('orig_balance', v['orig_bal'])}; {d.bal_source.iloc[0]}",
-                   "Coupon": source_of("coupon_pct", v["coupon"])}
-            x = {**d.iloc[0].to_dict(), **res.iloc[0].to_dict(), "flags": fl["flags"], "noi_source": basis_txt,
-                 "ncf_ratio_source": f"NOI less reserves ${res_amt:,.0f} ({res_label})", "whole_bal_method": d.bal_source.iloc[0],
-                 "deals": "private", "city": "", "noi_growth_used": p_growth, "sources": src, "noi_kind": basis_txt,
-                 "noi_basis": refi.growth_label(p_growth, hist_g, hist_level, hist_n)}
-            ss.private_result = x
+    ss.private_inputs = None if missing else {**v, "mode": "refi" if loan_given else "sizing"}
 
 if ss.get("private_missing"):
     st.error("Still needed: " + ", ".join(ss.private_missing))
 
-x = ss.get("private_result")
-if x and x.get("mode") == "sizing":
-    st.header("Sizing mode")
-    st.markdown("No existing loan entered or found, so there is no refi gap to test. Sizing mode: how much debt this property "
-                "supports. Upload a term sheet, loan agreement or note to run the refi test.")
-    st.caption(f"NOI basis: {x['noi_basis']}. Reserves ${x['reserves']:,.0f} ({x['res_label']}). NOI growth {x['growth'] * 100:.2f}%/yr to the later date.")
-    cols = st.columns(len(x["runs"]) + 2)
-    for col, s in zip(cols, x["runs"]):
-        label = "Max loan today" if s["when"] == pd.Timestamp(ui.ASOF) else f"Max loan at {s['when']:%Y-%m-%d}"
-        col.metric(label, ui.m(s["max_loan"], 2))
-    cols[-2].metric("Binding test (today)", x["runs"][0]["binding"])
-    cols[-1].metric("Lender tier (today)", x["runs"][0]["tier_name"])
-    rows = []
-    for s in x["runs"]:
-        h = s["hurdles"]
-        rows.append({"Date": f"{s['when']:%Y-%m-%d}", "Lender tier": s["tier_name"], "NOI": ui.m(s["noi"], 3), "NCF": ui.m(s["ncf"], 3),
-                     "All-in rate": ui.p(s["rate"], 2), "Min DSCR": f"{h['dscr']:.2f}x",
-                     "Min debt yield": "none" if not h["dy"] else ui.p(h["dy"], 1), "Max LTV": ui.p(h["ltv"], 0),
-                     "Value for LTV": ui.m(s["value"], 3), "DSCR loan": ui.m(s["dscr_loan"], 3),
-                     "Debt yield loan": "no test" if not h["dy"] else ui.m(s["dy_loan"], 3), "LTV loan": ui.m(s["ltv_loan"], 3),
-                     "Max loan": ui.m(s["max_loan"], 3), "Binding test": s["binding"]})
-    ui.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    s0 = x["runs"][0]
-    st.caption(f"Tier: {s0['tier_name']}. Source: {s0['tier_source']} Hurdle cohort: {s0['hurdles']['cohort']}.")
-    st.caption(f"Value: {s0['value_src']}. Rate: {s0['rate_lbl']}. DSCR sized on a 30-year amortizing payment. "
-               "No refi gap or hidden stress flags in sizing mode.")
-elif x:
-    st.header(f"Result (NOI basis: {x['noi_kind']})")
-    a, b, c, e = st.columns(4)
-    a.metric("Balloon at test date", ui.m(x["balloon"]), f"includes other debt {ui.m(x['other_debt'])}" if x["other_debt"] else None, delta_color="off")
-    b.metric("Max new loan", export.max_loan_text(x["max_loan"]))
-    c.metric("Refi gap", ui.m(max(x["gap"], 0)), (ui.p(x["gap_pct"]) + " of the balloon") if x["gap"] > 0 else f"surplus {ui.m(-x['gap'])}", delta_color="off")
-    e.metric("Binding test", x["binding"])
-    st.caption(x["be_note"] + f" Break-even all-in rate: {refi.break_even_text(x)}.")
-    st.markdown(refi.structure_line(x))
-    ui.dataframe(pd.DataFrame(export.loan_rows(x), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
-    t = tenant_rows()
-    if x["ptype"] in LONG_LEASE_TYPES and len(t) and t["Annual rent"].notna().any() and x.get("rev_ann"):  # fix 11: not MF / hotel / storage
-        big = t.sort_values("Annual rent", ascending=False).iloc[0]
-        ncf_after = x["ncf_test"] - float(big["Annual rent"])
-        st.markdown(f"**NOI at risk (rent roll):** if {big['Tenant']} left (rent ${float(big['Annual rent']):,.0f}, "
-                    f"{float(big['Annual rent']) / x['rev_ann']:.0%} of revenue), DSCR on current debt service would be "
-                    f"{flags.fmt_x(ncf_after / x['implied_whole_ds'])} before downtime, TI and LC.")
-    st.markdown("**Flags:** " + (x["flags"] or "none"))
-    st.subheader("Cohort benchmark (public loans)")
-    peer_basis = "projected" if x.get("noi_growth_used") else "flat"
-    r = ui.results(noi_basis=peer_basis)
-    bm = cohort.benchmark(r[r.bucket == "ranked"], x)
-    st.caption(f"Peers on the {refi.NOI_BASES[peer_basis]} NOI basis (this loan uses NOI growth {ui.p(x.get('noi_growth_used') or 0, 2)}/yr).")
-    st.markdown(f"Peers: **{bm['n']} loans** ({bm['level']}). Median peer gap {ui.p(bm['median_gap_pct'])}; "
-                f"{ui.p(bm['share_with_gap'], 0)} of peers have a gap; this loan's gap is above {ui.p(bm['loan_percentile'], 0)} of peers.")
-    ui.dataframe(ui.table(bm["peers"].sort_values("gap_pct", ascending=False)), hide_index=True, width="stretch", height=300)
-    st.download_button("Download one-page PDF", export.loan_pdf(x, ui.ASOF), "refi_gap_private.pdf", "application/pdf")
+v = dict(ss.get("private_inputs") or {})
+if v and cands and pick != v["pick"]:  # fix 30: a new NOI choice re-runs with that NOI
+    v["noi"], v["pick"] = noi_default, pick
+if v and pro_forma and v["noi"] == noi_default and not accept_pf:
+    st.error("Still needed: accept the Year 1 pro forma NOI (or pick another NOI basis)")
+    v = {}
+K = lambda name: f"{name}_pov{ss.gen}"  # override keys: cleared by Reset to defaults, Reset all and each extraction
+
+
+def assumptions_table(r, tier_name, tier_src, struct_src, value_src, res_amt, res_label, basis_txt, growth_rate, changed):
+    """'Loan assumptions used' (fix 32b): every input of the new loan with its source; overridden values say so."""
+    user = lambda k, src: "user override" if k in changed else src
+    index = "Treasury" if r.s_rate_type == "fixed" else "SOFR forward average"
+    rate = (f"user all-in rate {r.all_in * 100:.2f}%" if r.all_in_user else
+            f"{r.s_term:.0f}-year {index} {r.index_rate * 100:.2f}% + {r.spread * 100:.2f}% spread"
+            + (f" {(r.all_in - r.index_rate - r.spread) * 1e4:+.0f} bp shock" if abs(r.all_in - r.index_rate - r.spread) > 1e-9 else "")
+            + f" = {r.all_in * 100:.2f}% all-in")
+    io = "full term" if r.s_amort == "io" else f"{r.s_io_months:.0f}"
+    rows = [("Lender tier", tier_name, tier_src),
+            ("Structure", f"{r.s_term:.0f}-year {r.s_rate_type}", struct_src),
+            ("Amortization", refi.amort_text(r), struct_src if "io_months" not in changed else "user override"),
+            ("Interest-only months", io, user("io_months", "structure default") + ("; DSCR sized on the amortizing payment" if r.s_amort == "partial" else "")),
+            ("Rate build", rate, user("all_in", user("spread", r.spread_source))),
+            ("Min DSCR", f"{r.dscr_min:.2f}x", user("dscr_min", tier_src if "program" in tier_src or "Bank" in tier_src else r.hurdle_source)),
+            ("Min debt yield", "not tested" if pd.isna(r.dy_min) else ui.p(r.dy_min, 1), user("dy_min", r.hurdle_source)),
+            ("Max LTV", ui.p(r.ltv_max, 0), user("ltv_max", r.hurdle_source)),
+            ("Cap rate and value", f"{ui.p(r.cap, 2)}; value {ui.m(r.value)}", user("cap", value_src)),
+            ("Closing costs", ui.p(changed.get("cost_pct", 0.015), 2), user("cost_pct", "assumption (Nick Unruh, 2026-12-02)")),
+            ("Reserves", f"${res_amt:,.0f}/yr", user("reserves", res_label)),
+            ("NOI basis and growth", f"{basis_txt}; growth {growth_rate * 100:.2f}%/yr", "NOI basis above; growth box in the form")]
+    st.markdown("**Loan assumptions used**")
+    st.table(pd.DataFrame(rows, columns=["Assumption", "Value", "Source"]), hide_index=True)
+
+
+if v:
+    res_amt, res_label = private.default_reserve(v["ptype"], v["nra"], v["units"], v["revenue"])
+    if v["reserves"] is not None:
+        res_amt, res_label = v["reserves"], "entered"
+    elif pd.isna(res_amt):  # fix 7: no units / NRA / revenue -> type median NCF / NOI, labeled estimated
+        res_amt, res_label = private.ncf_ratio_reserve(v["ptype"], v["noi"], ui.results())
+    basis_txt = noi_note if cands and v["noi"] == noi_default else "entered"
+    p_growth = (ss.private_growth or 0.0) / 100
+    cal = ui.calibration()
+    sizing = v["mode"] == "sizing"
+    if sizing:
+        dates = [pd.Timestamp(ui.ASOF), pd.Timestamp(v["size_date"])]
+        size = lambda st_=None, am=None, ov=None, res=res_amt: private.size_with_engine(
+            v["ptype"], v["state"], v["noi"], v["noi"] - res, v["asking"], dates, ui.recent_originations(), cal, ui.ASOF, st_, am,
+            {"noi_growth": p_growth, **(ov or {})})
+        default_res, info, d_struct, d_amort = size()
+        structs, amorts = private.SIZING_STRUCTURES, private.SIZING_AMORTS
+    else:
+        f = {"name": v["name"], "ptype": v["ptype"], "zip": v["zip"], "state": v["state"], "orig_date": v["orig"], "mat": v["mat"],
+             "ard": v["ard"], "cur_bal": v["cur_bal"], "orig_bal": v["orig_bal"], "rate": v["coupon"] / 100, "rate_type": v["rtype"],
+             "io_term": v["io"] or 0, "amort_term": v["amort"] or 0, "noi": v["noi"], "reserves": res_amt, "other_debt": v["other"],
+             "value": v["value"], "nra": v["nra"], "units": v["units"], "revenue": v["revenue"], "tenants": []}
+        d = private.build_loan(f, ui.ASOF, ui.zip_map())
+        default_res = refi.run(d, cal, ui.ASOF, overrides={"noi_growth": p_growth})
+        d_struct, d_amort = "like-for-like", refi.AMORT_CHOICES[0]
+        structs = [s for s in refi.STRUCTURES if v["ptype"] in ("MF", "MH") or "Agency" not in s]
+        amorts = refi.AMORT_CHOICES
+    for k, dflt in ((K("structure"), d_struct), (K("amort"), d_amort)):
+        ss.setdefault(k, dflt)
+
+    with st.expander("Overrides (blank = default shown)"):
+        c1, c2, c3 = st.columns(3)
+        structure, amort = ui.structure_controls(K, (c1, c2), structs, amorts, help_text="Default: " + (
+            f"{info['tier_name']} terms, {d_struct}, {d_amort}" if sizing else "like-for-like (same rate type, nearest standard term, same amortization)"))
+        c3.button("Reset to defaults", key=K("reset"), on_click=ui.reset_keys, args=(f"_pov{ss.gen}",), help="Clear every override")
+        if sizing:
+            base = size(structure, amort)[0].iloc[0]
+        else:
+            base = refi.run(d, cal, ui.ASOF, structure, amort, overrides={"noi_growth": p_growth}).iloc[0]
+        changed, defaults = ui.rate_hurdle_controls(K, base, reserves=res_amt)
+    ov = {k: val for k, val in changed.items() if k != "reserves"}
+    res_used = changed.get("reserves", res_amt)
+    if sizing:
+        cur_all, info, _, _ = size(structure, amort, ov, res_used)
+        cur = cur_all.iloc[0]
+    else:
+        if "reserves" in changed:
+            d = private.build_loan({**f, "reserves": res_used}, ui.ASOF, ui.zip_map())
+        cur_all = refi.run(d, cal, ui.ASOF, structure, amort, overrides={**ov, "noi_growth": p_growth})
+        cur = cur_all.iloc[0]
+    overridden = bool(changed) or structure != d_struct or amort != d_amort
+    choices = ([f"New-loan structure {d_struct} → {structure}"] if structure != d_struct else []) + \
+              ([f"Amortization {d_amort} → {amort}"] if amort != d_amort else []) + \
+              [f"Rate shock {val * 1e4:+.0f} bp" if k == "rate_shift" else f"{ui.OVR_LABELS[k]} {ui.show(k, defaults[k])} → {ui.show(k, val)}"
+               for k, val in changed.items()]
+    st.header(("Sizing mode" if sizing else "Result") + (" - User Override Scenario" if overridden else " - Default Scenario"))
+    if overridden:
+        st.markdown(" · ".join([*choices, "everything else default"]))
+    st.markdown(f"**{refi.structure_line(cur)}**")
+
+    if sizing:
+        st.markdown("No existing loan entered or found, so there is no refi gap to test. Sizing mode: how much debt this property "
+                    "supports. Upload a term sheet, loan agreement or note to run the refi test.")
+        cols = st.columns(4)
+        for col, (_, r) in zip(cols, cur_all.iterrows()):
+            label = "Max loan today" if r.test_date == pd.Timestamp(ui.ASOF) else f"Max loan at {r.test_date:%Y-%m-%d}"
+            col.metric(label, ui.m(r.max_loan))
+        cols[2].metric("Binding test (today)", cur.binding)
+        cols[3].metric("Lender tier (today)", info["tier_name"])
+        cost = changed.get("cost_pct", 0.015)
+        rows = [{"Date": f"{r.test_date:%Y-%m-%d}", "Lender tier": info["tier_name"], "Term": f"{r.s_term:.0f}-year {r.s_rate_type}",
+                 "Amortization": refi.amort_text(r), "NOI": ui.m(r.noi_at_test), "NCF": ui.m(r.ncf_at_test), "All-in rate": ui.p(r.all_in, 2),
+                 "Min DSCR": f"{r.dscr_min:.2f}x", "Min debt yield": "not tested" if pd.isna(r.dy_min) else ui.p(r.dy_min, 1),
+                 "Max LTV": ui.p(r.ltv_max, 0), "Value for LTV": ui.m(r.value), "DSCR loan": ui.m(r.dscr_loan),
+                 "Debt yield loan": "not tested" if pd.isna(r.dy_min) else ui.m(r.dy_loan), "LTV loan": ui.m(r.ltv_loan),
+                 "Max loan": ui.m(r.max_loan), "Net of closing costs": ui.m(r.max_loan * (1 - cost)), "Binding test": r.binding}
+                for _, r in cur_all.iterrows()]
+        ui.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.caption(f"Tier: {info['tier_name']}. Source: {info['tier_source']} Hurdle cohort: {info['cohort']}. "
+                   "No refi gap or hidden stress flags in sizing mode.")
+        assumptions_table(cur, info["tier_name"], info["tier_source"], "user override" if structure != d_struct else info["structure_src"],
+                          info["value_src"] if "cap" not in changed else "user override", res_used,
+                          res_label if "reserves" not in changed else "user override", basis_txt, p_growth, changed)
+        if overridden:
+            keep = [r for r in ui.SCENARIO_ROWS if r not in ("Refi gap", "Refi gap % of balloon", "Break-even all-in rate", "Today's NOI")]
+            col = lambda r, c, sh: dict(zip(ui.SCENARIO_ROWS, ui.scenario_col(r, info["tier_name"], c, sh, p_growth, v["noi"], r.test_date)))
+            dcol, ucol = col(default_res.iloc[0], 0.015, 0), col(cur, cost, changed.get("rate_shift", 0) * 1e4)
+            U = "User Override Scenario"
+            st.markdown(f"**Default vs {U} (today)**")
+            ui.compare_table(pd.DataFrame({"": keep, "Default": [dcol[r] for r in keep], U: [ucol[r] for r in keep]}), U)
+    else:
+        top = tenant_rows().sort_values("Square feet", ascending=False).head(3)
+        top = top.assign(**{"Lease expiration": top["Lease expiration"].replace("", None)})
+        d = private.build_loan({**f, "reserves": res_used, "tenants": [{"name": t["Tenant"], "sf": t["Square feet"], "exp": t["Lease expiration"]}
+                                                                        for _, t in top.iterrows()]}, ui.ASOF, ui.zip_map())
+        fl = flags.compute(d.assign(rev_sec=float("nan")), cur_all).iloc[0]
+        src = {"Property": source_of("name", v["name"]) if v["name"] else "entered",
+               "Test date": source_of("ard_date" if v["ard"] else "maturity_date", str(v["ard"] or v["mat"])),
+               "Whole-loan balance now": source_of("current_balance", v["cur_bal"]) if v["cur_bal"] else
+               f"{source_of('orig_balance', v['orig_bal'])}; {d.bal_source.iloc[0]}",
+               "Coupon": source_of("coupon_pct", v["coupon"])}
+        x = {**d.iloc[0].to_dict(), **cur.to_dict(), "flags": fl["flags"], "noi_source": basis_txt,
+             "ncf_ratio_source": f"NOI less reserves ${res_used:,.0f} ({res_label if 'reserves' not in changed else 'user override'})",
+             "whole_bal_method": d.bal_source.iloc[0], "deals": "private", "city": "", "noi_growth_used": p_growth, "sources": src,
+             "noi_kind": basis_txt, "noi_basis": refi.growth_label(p_growth, hist_g, hist_level, hist_n)}
+        st.caption(f"NOI basis: {x['noi_kind']}")
+        a, b, c, e = st.columns(4)
+        a.metric("Balloon at test date", ui.m(x["balloon"]), f"includes other debt {ui.m(x['other_debt'])}" if x["other_debt"] else None, delta_color="off")
+        b.metric("Max new loan", export.max_loan_text(x["max_loan"]))
+        c.metric("Refi gap", ui.m(max(x["gap"], 0)), (ui.p(x["gap_pct"]) + " of the balloon") if x["gap"] > 0 else f"surplus {ui.m(-x['gap'])}", delta_color="off")
+        e.metric("Binding test", x["binding"])
+        st.caption(x["be_note"] + f" Break-even all-in rate: {refi.break_even_text(x)}."
+                   + (" Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else ""))
+        assumptions_table(cur, "existing loan refinanced on " + ("bridge / floating" if cur.s_rate_type == "floating" else "agency" if cur.s_kind == "agency" else "CMBS conduit") + " terms",
+                          cur.hurdle_source, "user override" if structure != d_struct else "like-for-like with the existing loan",
+                          "NOI / cap rate (calibrated median by type)", res_used, res_label if "reserves" not in changed else "user override",
+                          basis_txt, p_growth, changed)
+        if overridden:
+            U = "User Override Scenario"
+            col = ui.scenario_col
+            comp = pd.DataFrame({"": ui.SCENARIO_ROWS,
+                                 "Default": col(default_res.iloc[0], "Lender limit", 0.015, 0, p_growth, v["noi"], d.test_date.iloc[0]),
+                                 U: col(cur, "Lender limit", changed.get("cost_pct", 0.015), changed.get("rate_shift", 0) * 1e4, p_growth, v["noi"], d.test_date.iloc[0])})
+            st.markdown(f"**Default vs {U}**")
+            ui.compare_table(comp, U)
+        ui.dataframe(pd.DataFrame(export.loan_rows(x), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
+        t = tenant_rows()
+        if x["ptype"] in LONG_LEASE_TYPES and len(t) and t["Annual rent"].notna().any() and x.get("rev_ann"):  # fix 11: not MF / hotel / storage
+            big = t.sort_values("Annual rent", ascending=False).iloc[0]
+            ncf_after = x["ncf_test"] - float(big["Annual rent"])
+            st.markdown(f"**NOI at risk (rent roll):** if {big['Tenant']} left (rent ${float(big['Annual rent']):,.0f}, "
+                        f"{float(big['Annual rent']) / x['rev_ann']:.0%} of revenue), DSCR on current debt service would be "
+                        f"{flags.fmt_x(ncf_after / x['implied_whole_ds'])} before downtime, TI and LC.")
+        st.markdown("**Flags:** " + (x["flags"] or "none"))
+        st.subheader("Cohort benchmark (public loans)")
+        peer_basis = "projected" if x.get("noi_growth_used") else "flat"
+        r = ui.results(noi_basis=peer_basis)
+        bm = cohort.benchmark(r[r.bucket == "ranked"], x)
+        st.caption(f"Peers on the {refi.NOI_BASES[peer_basis]} NOI basis (this loan uses NOI growth {ui.p(x.get('noi_growth_used') or 0, 2)}/yr).")
+        st.markdown(f"Peers: **{bm['n']} loans** ({bm['level']}). Median peer gap {ui.p(bm['median_gap_pct'])}; "
+                    f"{ui.p(bm['share_with_gap'], 0)} of peers have a gap; this loan's gap is above {ui.p(bm['loan_percentile'], 0)} of peers.")
+        ui.dataframe(ui.table(bm["peers"].sort_values("gap_pct", ascending=False)), hide_index=True, width="stretch", height=300)
+        st.download_button("Download one-page PDF", export.loan_pdf(x, ui.ASOF), "refi_gap_private.pdf", "application/pdf")
 ui.footer()

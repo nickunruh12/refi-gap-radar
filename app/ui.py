@@ -201,3 +201,115 @@ def dataframe(df, **kw):
 
 
 __all__ = ["ASOF", "FLAG_NAMES", "ROOT", "backtest", "blank", "bucket_table", "calibration", "current_basis", "dataframe", "footer", "header", "hurdle_basis", "m", "noi_basis", "p", "results", "table", "zip_map"]
+
+
+# ---------- overrides shared by Loan detail and Private loan (fix 32b: one copy of the controls) ----------
+OVR_LABELS = {"dscr_min": "Min DSCR", "dy_min": "Min debt yield", "ltv_max": "Max LTV", "cap": "Cap rate", "spread": "Spread",
+              "cost_pct": "Closing costs", "rate_shift": "Rate shock", "all_in": "All-in rate", "io_months": "Interest-only months",
+              "reserves": "Reserves"}
+
+
+def ovr(K, where, kind, label, default, name, **kw):
+    """Override box. Until the user edits it, it shows (and returns) the current default, so a default that moves with
+    the typical-lender toggle or the structure is never fed back in as an override."""
+    key, touched = K(name), K(f"{name}_touched")
+    if not st.session_state.get(touched):
+        st.session_state[key] = default
+    return getattr(where, kind)(label, key=key, on_change=st.session_state.__setitem__, args=(touched, True), **kw)
+
+
+def structure_controls(K, cols, structs, amorts, help_text="Like-for-like = same rate type, nearest standard term, same amortization"):
+    """New-loan structure and amortization selectors."""
+    structure = cols[0].selectbox("New-loan structure", structs, key=K("structure"), help=help_text)
+    amort = cols[1].selectbox("Amortization", amorts, key=K("amort"))
+    return structure, amort
+
+
+def io_default(base):
+    return float(min(base.s_io_months, base.s_term * 12))
+
+
+def rate_hurdle_controls(K, base, reserves=None):
+    """Min DSCR / debt yield / LTV, cap rate, spread, closing costs, rate shock, all-in rate, interest-only months and
+    (Private loan) reserves. `base`: refi.run row on the selected structure with default hurdles. Returns
+    (changed, defaults): only the values the user moved, in engine units (decimals; io_months in months; reserves $/yr)."""
+    o1, o2, o3, o4 = st.columns(4)
+    dscr = ovr(K, o1, "number_input", "Min DSCR (x)", float(base.dscr_min), "ovr_dscr", step=0.05, format="%.2f")
+    dy = ovr(K, o2, "number_input", "Min debt yield (%)", float(base.dy_min * 100) if pd.notna(base.dy_min) else 0.0, "ovr_dy",
+             step=0.25, help="0 = no debt-yield test")
+    ltv = ovr(K, o3, "number_input", "Max LTV (%)", float(base.ltv_max * 100), "ovr_ltv", step=1.0)
+    cap = ovr(K, o4, "number_input", "Cap rate (%)", float(base.cap * 100), "ovr_cap", step=0.25)
+    o5, o6, o7, o8 = st.columns(4)
+    spread = ovr(K, o5, "number_input", "Spread (%)", float(base.spread * 100), "ovr_spread", step=0.05, format="%.2f")
+    cost = ovr(K, o6, "number_input", "Closing costs (% of new loan)", 1.5, "ovr_cost", step=0.25)
+    shift = ovr(K, o7, "number_input", "Rate shock (bp)", 0, "ovr_shift", step=25,
+                help="Adds basis points to the new loan's all-in rate (forward index + spread). Example: 100 = rates 1% above the forward curve at the refi date.")
+    all_in = o8.number_input("All-in rate (%)", value=None, min_value=0.0, step=0.25, format="%.2f", key=K("ovr_all_in"),
+                             help="Blank = forward index + spread. When filled it replaces both for the new loan; Rate shock still moves the +/-100 bp scenarios.")
+    o9, o10, _, _ = st.columns(4)
+    io = ovr(K, o9, "number_input", "Interest-only months (new loan)", io_default(base), "ovr_io", step=12.0, min_value=0.0, format="%.0f",
+             help="0 = amortizing from day one; at or above the term = full interest-only. Partial IO is sized on the amortizing payment, as lenders do.")
+    res = (ovr(K, o10, "number_input", "Reserves ($/yr)", float(reserves), "ovr_reserves", step=500.0, min_value=0.0, format="%.0f",
+               help="NOI less reserves = NCF, the DSCR test's cash flow.") if reserves is not None else None)
+    vals = {"dscr_min": dscr, "dy_min": dy / 100 if dy > 0 else float("nan"), "ltv_max": ltv / 100, "cap": cap / 100,
+            "spread": spread / 100, "cost_pct": cost / 100, "rate_shift": shift / 10_000, "io_months": io}
+    defaults = {"dscr_min": base.dscr_min, "dy_min": base.dy_min, "ltv_max": base.ltv_max, "cap": base.cap,
+                "spread": base.spread, "cost_pct": 0.015, "rate_shift": 0.0, "io_months": io_default(base)}
+    if reserves is not None:
+        vals["reserves"], defaults["reserves"] = res, float(reserves)
+    changed = {k: v for k, v in vals.items() if not same(v, defaults[k])}
+    if all_in is not None:
+        changed["all_in"], defaults["all_in"] = all_in / 100, float(base.all_in)
+    return changed, defaults
+
+
+def same(a, b):
+    return (pd.isna(a) and pd.isna(b)) or (pd.notna(a) and pd.notna(b) and abs(a - b) < 1e-6)
+
+
+def reset_keys(suffix):
+    """Reset to defaults: drop every widget value whose key ends with `suffix`."""
+    for key in [k for k in st.session_state if str(k).endswith(suffix)]:
+        del st.session_state[key]
+
+
+def show(k, v):
+    """One override value in plain units."""
+    if k in ("dscr_min", "hidden_stress_dscr", "noi_risk_dscr"):
+        return f"{v:.2f}x"
+    if k == "dy_min":
+        return "none" if pd.isna(v) else f"{v * 100:.1f}%"
+    if k in ("ltv_max", "stale_ltv", "stale_value_drop"):
+        return f"{v * 100:.0f}%"
+    if k in ("cap", "spread", "cost_pct", "all_in"):
+        return f"{v * 100:.2f}%"
+    if k == "io_months":
+        return f"{v:.0f} months"
+    if k in ("today_noi", "reserves"):
+        return m(v)
+    if k == "noi_growth":
+        return f"{v * 100:.2f}%/yr"
+    return f"{pd.Timestamp(v):%Y-%m-%d}"
+
+
+SCENARIO_ROWS = ["New-loan structure", "Hurdle basis", "Min DSCR", "Min debt yield", "Max LTV", "Cap rate", "Spread", "All-in rate",
+                 "Closing costs", "Rate shock", "NOI growth to test date", "Today's NOI", "Test date",
+                 "NOI at test date", "Max new loan", "Refi gap", "Refi gap % of balloon", "Binding test", "Break-even all-in rate"]
+
+
+def scenario_col(v, hb, cost_pct, shock_bp, g, noi, date):
+    """One column of the Default vs User Override table, in SCENARIO_ROWS order, from a refi.run result row."""
+    from rgr import export
+    return [f"{v.s_term:.0f}-year {v.s_rate_type}, {refi.amort_text(v)}", hb, f"{v.dscr_min:.2f}x",
+            "none" if pd.isna(v.dy_min) else p(v.dy_min, 2), p(v.ltv_max, 1), p(v.cap, 2), p(v.spread, 2),
+            p(v.all_in, 2), p(cost_pct, 2), f"{shock_bp:+.0f} bp", f"{g * 100:.2f}%/yr", m(noi), f"{pd.Timestamp(date):%Y-%m-%d}",
+            m(v.noi_at_test), export.max_loan_text(v.max_loan), gm(v.gap), gp(v.gap_pct), v.binding, refi.break_even_text(v)]
+
+
+def compare_table(comp, user_col, last_assumption_row="NOI at test date"):
+    """Default vs User Override table: overridden assumption rows highlighted in the user column."""
+    rows = comp[""].tolist()
+    stop = rows.index(last_assumption_row) if last_assumption_row in rows else len(rows)
+    hl = (comp.iloc[:, 1] != comp[user_col]) & (pd.Series(range(len(comp)), index=comp.index) < stop)
+    st.table(comp.style.apply(lambda c: ["font-weight:700;background-color:#FFF1C2" if c.name == user_col and h else "" for h in hl], axis=0),
+             hide_index=True)

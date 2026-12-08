@@ -15,3 +15,91 @@ def test_stale_value_negative_noi_reads_na():
     neg = r[(r.noi_test <= 0) & r.f_stale_value]
     assert len(neg) and neg.why_stale_value.str.startswith("Implied value n/a (NOI is negative)").all()
     assert not r.why_noi_at_risk.str.contains("SF share", regex=False).any()
+
+
+def test_no_debt_yield_test_does_not_zero_the_loan():
+    """Agency structure (no debt-yield test) and a 0% debt-yield override must size on DSCR / LTV, not $0."""
+    from rgr import refi
+    r = pd.read_parquet("data/processed/results_latest.parquet"); cal = pd.read_parquet("data/processed/calibration_latest.parquet")
+    mf = r[(r.bucket == "ranked") & (r.ptype == "MF") & (r.noi_test > 0)].head(20).reset_index(drop=True)
+    a = refi.run(mf, cal, "2026-12-01", "Agency 10-year fixed (multifamily)")
+    assert (a.max_loan > 0).all() and not (a.binding == "Debt yield").any() and a.dy_loan.isna().all()
+    b = refi.run(mf, cal, "2026-12-01", overrides={"dy_min": float("nan")})
+    assert (b.max_loan >= refi.run(mf, cal, "2026-12-01").max_loan - 1e-6).all()
+
+
+def _field(v, page="3"):
+    return {"value": v, "document": "Kenilworth OM.pdf", "page": page, "quote": str(v)}
+
+
+KENILWORTH = {"property_type": _field("MF"), "zip": _field("44108"), "state": _field("OH"), "units": _field("6"), "nra_sf": _field("4770"),
+              "noi_candidates": [
+                  {"kind": "Year 1 pro forma", "amount": "81217", "months_covered": "12", "period_end": "", "document": "Kenilworth OM.pdf",
+                   "page": "22", "quote": "Net Operating Income 81,217"},
+                  {"kind": "In-place (rent roll annualized)", "amount": "64180", "months_covered": "12", "period_end": "",
+                   "document": "Kenilworth OM.pdf", "page": "22", "quote": "Net Operating Income 64,180"}],
+              "tenants": [], "alternatives": []}
+
+
+def _kenilworth():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    at.session_state["ex"] = KENILWORTH
+    at.switch_page("pages/4_Private_loan.py").run()
+    next(c for c in at.checkbox if c.label == "I've reviewed the extracted values").check()
+    next(b for b in at.button if b.label == "Run refi test").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def _metric(at, label):
+    return next(mt.value for mt in at.metric if mt.label == label)
+
+
+def test_noi_selector_lists_every_noi_and_reruns():
+    """Fix 30: both NOIs offered with document and page; default in-place over pro forma; switching re-runs."""
+    at = _kenilworth()
+    radio = next(r for r in at.radio if r.label.startswith("NOI basis"))
+    assert radio.value == 0 and list(radio.options) == ["In-place (rent roll annualized): $64,180, Kenilworth OM.pdf p.22", "Year 1 pro forma: $81,217, Kenilworth OM.pdf p.22"]
+    today = _metric(at, "Max loan today")
+    radio.set_value(1).run()
+    assert any("accept the Year 1 pro forma" in str(e.value) for e in at.error)  # pro forma needs explicit acceptance
+    next(c for c in at.checkbox if c.label.startswith("I accept a Year 1 pro forma")).check().run()
+    assert not at.exception and _metric(at, "Max loan today") != today
+    assert any("Year 1 pro forma" in c for c in at.table[0].value.Value)
+
+
+def test_sizing_structure_overrides_kenilworth():
+    """Fix 32 / 32b: bank default 5-year fixed / 30-year; 10-year fixed ~ $661K; 3-year floating bridge differs; Reset restores."""
+    at = _kenilworth()
+    assert _metric(at, "Max loan today") == "$673K" and _metric(at, "Lender tier (today)") == "Community bank"
+    a = at.table[0].value.set_index("Assumption")
+    assert a.loc["Structure", "Value"] == "5-year fixed" and a.loc["Amortization", "Value"] == "30-year amortization"
+    assert a.loc["Min DSCR", "Value"] == "1.25x" and a.loc["Min debt yield", "Value"] == "not tested"
+    s = lambda: next(x for x in at.selectbox if x.label == "New-loan structure")
+    s().set_value("10-year fixed").run()
+    assert _metric(at, "Max loan today") == "$661K" and at.header[0].value == "Sizing mode - User Override Scenario"
+    assert any(t.value.columns.tolist() == ["", "Default", "User Override Scenario"] for t in at.table)
+    s().set_value("3-year floating bridge (IO)").run()
+    assert not at.exception and _metric(at, "Max loan today") not in ("$661K", "$673K")
+    next(b for b in at.button if b.label == "Reset to defaults").click().run()
+    assert _metric(at, "Max loan today") == "$673K" and at.header[0].value == "Sizing mode - Default Scenario"
+
+
+def test_private_refi_mode_overrides():
+    """Fix 32b in refi-test mode: structure and DSCR overrides change the result and show Default vs User Override."""
+    import sys
+    sys.path.insert(0, "tests")
+    from test_app_pages import _app, _private
+    at = _private(_app().run(), ptype="OF", **{"Zip code": "10001", "Origination date": "2019-06-01", "Maturity date": "2029-06-01",
+                  "Current balance ($)": "50,000,000", "Coupon (%)": "4.5", "Interest-only months (original)": "120",
+                  "Amortization months (0 = full interest-only)": "0", "Annual NOI ($)": "4,000,000", "NRA (SF)": "200,000"})
+    before = _metric(at, "Max new loan")
+    assert at.header[0].value == "Result - Default Scenario"
+    assert "Rate build" in at.table[0].value.Assumption.tolist()
+    next(x for x in at.selectbox if x.label == "New-loan structure").set_value("5-year fixed").run()
+    next(n for n in at.number_input if n.label == "Min DSCR (x)").set_value(1.5).run()
+    assert not at.exception, at.exception
+    assert at.header[0].value == "Result - User Override Scenario" and _metric(at, "Max new loan") != before
+    comp = next(t.value for t in at.table if "User Override Scenario" in t.value.columns)
+    assert comp.set_index("").loc["Min DSCR", "User Override Scenario"] == "1.50x"

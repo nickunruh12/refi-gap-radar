@@ -27,7 +27,7 @@ STRUCTURES = {
     "10-year fixed": {"rate_type": "fixed", "term": 10, "kind": "fixed"},
     "Agency 10-year fixed (multifamily)": {"rate_type": "fixed", "term": 10, "amort": "amortizing", "kind": "agency"},
 }
-AMORT_CHOICES = ["same as current loan", "amortizing (30-year)", "full interest-only", "partial IO (first half of term)"]
+AMORT_CHOICES = ["same as current loan", "amortizing (30-year)", "amortizing (25-year)", "full interest-only", "partial IO (first half of term)"]
 
 
 def _lookup(table, ctype):
@@ -62,6 +62,8 @@ def structure_frame(loans, name="like-for-like", amort_choice="same as current l
             s["io_months"] = 10_000
     if amort_choice == "amortizing (30-year)":
         s["amort"] = "amortizing"; s["amort_months"] = 360; s["io_months"] = 0
+    elif amort_choice == "amortizing (25-year)":
+        s["amort"] = "amortizing"; s["amort_months"] = 300; s["io_months"] = 0
     elif amort_choice == "full interest-only":
         s["amort"] = "io"; s["io_months"] = 10_000
     elif amort_choice == "partial IO (first half of term)":
@@ -141,14 +143,28 @@ def hurdles(loans, s, cal, basis="limit"):
     return h
 
 
+def set_io_months(s, io_months):
+    """Interest-only months of the new loan (fix 32b). At or above the term = full IO; 0 = amortizing from day one.
+    Partial IO is sized on the amortizing payment, as lenders do; only full IO uses the interest-only constant."""
+    io_m = float(io_months)
+    full = io_m >= s.term * 12
+    s = s.copy()
+    s["amort"] = np.where(full, "io", np.where(io_m > 0, "partial", "amortizing"))
+    s["io_months"] = np.where(full, 10_000, io_m)
+    s["amort_months"] = s.amort_months.where(s.amort_months > 0, 360)
+    return s
+
+
 def run(loans, cal, asof, structure="like-for-like", amort_choice="same as current loan", overrides=None, backtest=False, hurdle_basis="limit"):
     """Vectorized refi test. `overrides` (all optional, scalars): dscr_min, dy_min, ltv_max, cap, spread, cost_pct,
     noi_growth (annual, to the test date), rate_shift (added to the all-in rate), cap_shift, all_in (replaces index +
-    spread for the new loan; rate_shift still applies, so the +/-100 bp scenarios move around it)."""
+    spread for the new loan; rate_shift still applies, so the +/-100 bp scenarios move around it), io_months (new loan)."""
     o = {"cost_pct": 0.015, "noi_growth": 0.0, "rate_shift": 0.0, "cap_shift": 0.0}
     o.update({k: v for k, v in (overrides or {}).items() if v is not None})
     loans = loans.reset_index(drop=True)
     s = structure_frame(loans, structure, amort_choice)
+    if "io_months" in o:
+        s = set_io_months(s, o["io_months"])
     h = hurdles(loans, s, cal, hurdle_basis)
     for k in ["dscr_min", "dy_min", "ltv_max", "cap", "spread"]:
         if k in o:
@@ -163,7 +179,8 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
     bal = loans.balloon.to_numpy()
     cost = o["cost_pct"]
     dy = h.dy_min.to_numpy(float)
-    dy = np.where(np.isnan(dy), np.inf, dy)  # no DY test -> DY loan unlimited
+    # no DY test: leave NaN; engine.max_loan skips a NaN test. (Turning it into an infinite minimum, as before, made the
+    # debt-yield loan NOI / inf = $0, so the Agency structure and a typed 0% debt yield sized every loan at $0.)
 
     def at(rate):
         r = engine.refi_test(balloon_amt=bal, ncf=ncf, noi=noi, rate=rate, io=io, amort_months=amort_m,

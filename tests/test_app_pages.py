@@ -101,9 +101,12 @@ def test_private_loan_still_needed_and_reset():
 def test_private_sizing_mode_kenilworth():
     """Fix 6: no balance, coupon or maturity -> sizing mode. Kenilworth, in-place NOI $64,180, 6 units (reserves $1,800)."""
     at = _private(_app().run(), ptype="MF", **{"Zip code": "44108", "State (two letters)": "OH", "Annual NOI ($)": "64,180",
-                  "Units / rooms": "6", "All-in rate (%)": "6.5"})
-    assert at.header[0].value == "Sizing mode"
+                  "Units / rooms": "6"})
+    assert at.header[0].value == "Sizing mode - Default Scenario"
     assert any("no refi gap to test" in str(m.value) for m in at.markdown)
+    assert _metric(at, "Max loan today") == "$673K" and _metric(at, "Binding test (today)") == "DSCR"  # bank default: 5-year fixed
+    next(n for n in at.number_input if n.label == "All-in rate (%)").set_value(6.5).run()
+    assert at.header[0].value == "Sizing mode - User Override Scenario"
     assert _metric(at, "Max loan today") == "$658K" and _metric(at, "Binding test (today)") == "DSCR"
     assert _metric(at, "Lender tier (today)") == "Community bank"
 

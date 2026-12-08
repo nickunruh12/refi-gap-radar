@@ -110,15 +110,9 @@ noi_basis = "projected"  # fix 24d: Default is always Projected here and the Fla
 gkey = K(f"growth_{noi_basis}")
 
 
-def reset():
-    for key in [k for k in st.session_state if str(k).endswith(f"_{loan_id}")]:
-        del st.session_state[key]
-
-
 structs = [s for s in refi.STRUCTURES if x.ptype in ("MF", "MH") or "Agency" not in s]
 c1, c2, c3 = st.columns(3)
-structure = c1.selectbox("New-loan structure", structs, key=K("structure"), help="Like-for-like = same rate type, nearest standard term, same amortization")
-amort = c2.selectbox("Amortization", refi.AMORT_CHOICES, key=K("amort"))
+structure, amort = ui.structure_controls(K, (c1, c2), structs, refi.AMORT_CHOICES)
 default_growth = float(x.growth_proj) if noi_basis == "projected" and pd.notna(x.growth_proj) else 0.0
 st.session_state.setdefault(gkey, default_growth * 100)
 if c3.button("Fill historical NOI growth", key=K("fill_growth"), help="Median same-store NOI growth for this type and metro, measured in the filings, winsorized within type (history, not a forecast). Same rate as the Projected NOI basis."):
@@ -131,54 +125,24 @@ if pd.notna(x.hist_growth):
 line_slot = st.empty()  # "New loan: ..." line, filled once the overrides are read
 t1, t2 = st.columns([3, 1])
 basis = ui.hurdle_basis(t1, key=K("median"))
-t2.button("Reset to defaults", key=K("reset"), on_click=reset, help="Clear every change on this loan")
+t2.button("Reset to defaults", key=K("reset"), on_click=ui.reset_keys, args=(f"_{loan_id}",), help="Clear every change on this loan")
 base = refi.run(row, cal, ui.ASOF, structure, amort, hurdle_basis=basis).iloc[0]  # hurdles and rates only: NOI basis does not move them
 default_res = refi.run(row, cal, ui.ASOF, overrides={"noi_growth": default_growth}).iloc[0]
 
-def ovr(where, kind, label, default, name, **kw):
-    """Override box. Until the user edits it, it shows (and returns) the current default, so a default that moves with
-    the typical-lender toggle or the structure is never fed back in as an override."""
-    key, touched = K(name), K(f"{name}_touched")
-    if not st.session_state.get(touched):
-        st.session_state[key] = default
-    return getattr(where, kind)(label, key=key, on_change=st.session_state.__setitem__, args=(touched, True), **kw)
-
-
-LABELS = {"dscr_min": "Min DSCR", "dy_min": "Min debt yield", "ltv_max": "Max LTV", "cap": "Cap rate", "spread": "Spread",
-          "cost_pct": "Closing costs", "rate_shift": "Rate shock", "noi_growth": "NOI growth to test date", "today_noi": "Today's NOI",
-          "test_date": "Test date", "all_in": "All-in rate", "hidden_stress_dscr": "Hidden stress cutoff", "stale_ltv": "Stale value LTV cutoff",
-          "stale_value_drop": "Stale value drop cutoff", "noi_risk_dscr": "NOI at risk cutoff"}
+LABELS = {**ui.OVR_LABELS, "noi_growth": "NOI growth to test date", "today_noi": "Today's NOI", "test_date": "Test date",
+          "hidden_stress_dscr": "Hidden stress cutoff", "stale_ltv": "Stale value LTV cutoff", "stale_value_drop": "Stale value drop cutoff",
+          "noi_risk_dscr": "NOI at risk cutoff"}
 with st.expander("Overrides (blank = default shown)"):
-    o1, o2, o3, o4 = st.columns(4)
-    dscr = ovr(o1, "number_input", "Min DSCR (x)", float(base.dscr_min), "ovr_dscr", step=0.05, format="%.2f")
-    dy = ovr(o2, "number_input", "Min debt yield (%)", float(base.dy_min * 100) if pd.notna(base.dy_min) else 0.0, "ovr_dy",
-             step=0.25, help="0 = no debt-yield test")
-    ltv = ovr(o3, "number_input", "Max LTV (%)", float(base.ltv_max * 100), "ovr_ltv", step=1.0)
-    cap = ovr(o4, "number_input", "Cap rate (%)", float(base.cap * 100), "ovr_cap", step=0.25)
-    o5, o6, o7, o8 = st.columns(4)
-    spread = ovr(o5, "number_input", "Spread (%)", float(base.spread * 100), "ovr_spread", step=0.05, format="%.2f")
-    cost = ovr(o6, "number_input", "Closing costs (% of new loan)", 1.5, "ovr_cost", step=0.25)
-    shift = ovr(o7, "number_input", "Rate shock (bp)", 0, "ovr_shift", step=25,
-                help="Adds basis points to the new loan's all-in rate (forward index + spread). Example: 100 = rates 1% above the forward curve at the refi date.")
-    today_noi = ovr(o8, "number_input", "Today's NOI ($)", float(x.noi_test), "ovr_noi", step=10_000.0, format="%.0f",
-                    help="Default: the NOI the engine uses (source above). NCF moves with it at the loan's NCF / NOI ratio.")
-    o9, o10, _ = st.columns([1, 1, 2])
-    all_in_box = o10.number_input("All-in rate (%)", value=None, min_value=0.0, step=0.25, format="%.2f", key=K("ovr_all_in"),
-                                  help="Blank = forward index + spread. When filled it replaces both for the new loan; Rate shock still moves the +/-100 bp scenarios.")
+    changed, defaults = ui.rate_hurdle_controls(K, base)
+    if not ui.same(growth / 100, default_growth):
+        changed["noi_growth"] = growth / 100
+    defaults["noi_growth"] = default_growth
+    o8, o9, _, _ = st.columns(4)
+    today_noi = ui.ovr(K, o8, "number_input", "Today's NOI ($)", float(x.noi_test), "ovr_noi", step=10_000.0, format="%.0f",
+                       help="Default: the NOI the engine uses (source above). NCF moves with it at the loan's NCF / NOI ratio.")
     lo_date = min(pd.Timestamp(ui.ASOF), x.test_date).date()
-    test_date = ovr(o9, "date_input", "Test date", x.test_date.date(), "ovr_test_date", min_value=lo_date,
+    test_date = ui.ovr(K, o9, "date_input", "Test date", x.test_date.date(), "ovr_test_date", min_value=lo_date,
                     max_value=pd.Timestamp("2060-12-31").date(), help="Default: maturity, or the anticipated repayment date. The balloon is re-run to this date.")
-    ov = {"dscr_min": dscr, "dy_min": dy / 100 if dy > 0 else float("nan"), "ltv_max": ltv / 100, "cap": cap / 100,
-          "spread": spread / 100, "cost_pct": cost / 100, "rate_shift": shift / 10_000, "noi_growth": growth / 100}
-    defaults = {"dscr_min": base.dscr_min, "dy_min": base.dy_min, "ltv_max": base.ltv_max, "cap": base.cap,
-                "spread": base.spread, "cost_pct": 0.015, "rate_shift": 0.0, "noi_growth": default_growth}
-
-    def same(a, b):
-        return (pd.isna(a) and pd.isna(b)) or (pd.notna(a) and pd.notna(b) and abs(a - b) < 1e-6)
-    changed = {k: v for k, v in ov.items() if not same(v, defaults[k])}
-    if all_in_box is not None:  # fix 24e
-        changed["all_in"] = all_in_box / 100
-        defaults["all_in"] = float(base.all_in)
     loan_ov = {k: v for k, v, d in [("today_noi", today_noi, float(x.noi_test)), ("test_date", pd.Timestamp(test_date), x.test_date)]
                if (abs(v - d) > 0.5 if k == "today_noi" else v != d)}
     st.markdown("**Flag cutoffs**")
@@ -187,7 +151,7 @@ with st.expander("Overrides (blank = default shown)"):
            "stale_ltv": k2.number_input(flags.CUTOFF_LABELS["stale_ltv"] + " (%)", value=flags.CUTOFFS["stale_ltv"] * 100, step=5.0, key=K("cut_ltv")) / 100,
            "stale_value_drop": k3.number_input(flags.CUTOFF_LABELS["stale_value_drop"] + " (%)", value=flags.CUTOFFS["stale_value_drop"] * 100, step=5.0, key=K("cut_drop")) / 100,
            "noi_risk_dscr": k4.number_input(flags.CUTOFF_LABELS["noi_risk_dscr"] + " (x)", value=flags.CUTOFFS["noi_risk_dscr"], step=0.05, key=K("cut_noi"))}
-    cut_changed = {k: v for k, v in cut.items() if not same(v, flags.CUTOFFS[k])}
+    cut_changed = {k: v for k, v in cut.items() if not ui.same(v, flags.CUTOFFS[k])}
 
 row0 = row  # as filed: the Default and Flat NOI stress columns use it
 row = refi.adjust_loan(row, noi=loan_ov.get("today_noi"), test_date=loan_ov.get("test_date"))  # Today's NOI / Test date overrides
@@ -202,21 +166,7 @@ full = {**x.to_dict(), **cur.to_dict(), "flags": fl["flags"],
 stress = refi.run(row0, cal, ui.ASOF, overrides={"noi_growth": 0.0}).iloc[0]  # Default scenario, NOI held flat
 
 
-def show(k, v):
-    """One override value in plain units."""
-    if k in ("dscr_min", "hidden_stress_dscr", "noi_risk_dscr"):
-        return f"{v:.2f}x"
-    if k == "dy_min":
-        return "none" if pd.isna(v) else f"{v * 100:.1f}%"
-    if k in ("ltv_max", "stale_ltv", "stale_value_drop"):
-        return f"{v * 100:.0f}%"
-    if k in ("cap", "spread", "cost_pct", "all_in"):
-        return f"{v * 100:.2f}%"
-    if k == "noi_growth":
-        return export.pct_yr(v)
-    if k == "today_noi":
-        return ui.m(v)
-    return f"{pd.Timestamp(v):%Y-%m-%d}"
+show = ui.show
 
 
 DEFAULT_OF = {**defaults, "today_noi": float(orig.noi_test), "test_date": orig.test_date, **flags.CUTOFFS}
@@ -257,24 +207,14 @@ with result_box:
 # ----- comparison, then details -----
 if choices:
     U = "User Override Scenario"
-    ROWS = ["New-loan structure", "Hurdle basis", "Min DSCR", "Min debt yield", "Max LTV", "Cap rate", "Spread", "All-in rate",
-            "Closing costs", "Rate shock", "NOI growth to test date", "Today's NOI", "Test date",
-            "NOI at test date", "Max new loan", "Refi gap", "Refi gap % of balloon", "Binding test", "Break-even all-in rate"]
-
-    def col(v, hb, cost_pct, shock_bp, g, noi, date):
-        return [f"{v.s_term:.0f}-year {v.s_rate_type}, {refi.amort_text(v)}", hb, f"{v.dscr_min:.2f}x",
-                "none" if pd.isna(v.dy_min) else ui.p(v.dy_min, 2), ui.p(v.ltv_max, 1), ui.p(v.cap, 2), ui.p(v.spread, 2),
-                ui.p(v.all_in, 2), ui.p(cost_pct, 2), f"{shock_bp:+.0f} bp", f"{g * 100:.2f}%/yr", ui.m(noi), f"{date:%Y-%m-%d}",
-                ui.m(v.noi_at_test), export.max_loan_text(v.max_loan), ui.gm(v.gap), ui.gp(v.gap_pct), v.binding, refi.break_even_text(v)]
     hb = "Typical lender (median)" if basis == "median" else "Lender limit"
-    comp = pd.DataFrame({"": ROWS,
+    col = ui.scenario_col
+    comp = pd.DataFrame({"": ui.SCENARIO_ROWS,
                          "Default": col(default_res, "Lender limit", 0.015, 0, default_growth, orig.noi_test, orig.test_date),
                          "Flat NOI stress": col(stress, "Lender limit", 0.015, 0, 0.0, orig.noi_test, orig.test_date),
-                         U: col(cur, hb, cost / 100, shift, growth / 100, x.noi_test, x.test_date)})
-    hl = (comp.Default != comp[U]) & (comp.index < ROWS.index("NOI at test date"))  # assumption rows only
+                         U: col(cur, hb, changed.get("cost_pct", 0.015), changed.get("rate_shift", 0.0) * 1e4, growth / 100, x.noi_test, x.test_date)})
     st.markdown(f"**Default vs {U}**")
-    st.table(comp.style.apply(lambda c: ["font-weight:700;background-color:#FFF1C2" if c.name == U and h else "" for h in hl], axis=0),
-             hide_index=True)
+    ui.compare_table(comp, U)
     st.caption(f"Highlighted = overridden. Default: like-for-like, hurdles at the lender's limit, {refi.NOI_BASES[noi_basis]} NOI. "
                f"Flat NOI stress: the Default scenario with today's NOI held flat to the test date.")
 else:

@@ -100,6 +100,7 @@ Rules:
   "In-place (rent roll annualized)" = current in-place rents annualized with current expenses (headers such as "Rent Roll Annualized", "Current", "In-Place", "As-Is");
   "Year 1 pro forma" = any projected, stabilized, budget or underwritten year (headers such as "Year 1", "Proforma", "Pro Forma", "Stabilized");
   "other" only when no header says which. Give the amount as printed and the number of months it covers.
+  List one candidate per column and per statement: an income statement with "In-Place" and "Year 1 Pro Forma" columns gives TWO candidates, a T-12 plus a pro forma gives two, and so on. Never drop a pro forma or other figure because an actual one exists; the user chooses among them.
 - tenants: the rent roll's largest tenants (up to 10) with SF, lease expiration (YYYY-MM-DD) and annual rent.
 - alternatives: when two documents give different values for the same field, list the other values here.
 Field meanings:

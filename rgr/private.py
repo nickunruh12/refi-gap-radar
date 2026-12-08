@@ -211,3 +211,63 @@ def sizing_rate(date, tier, ptype, cal, asof):
         spread = refi.AGENCY["spread"]
         lbl = "assumption: Fannie Mae 10-year spread (Northmarq 2026-11-29) used for small bank and agency loans"
     return index + spread, f"10-year Treasury {'forward' if t1 > 0 else 'spot'} {index * 100:.2f}% + {spread * 100:.2f}% spread ({lbl})"
+
+
+# ---------- sizing mode on the refi engine (fixes 32 / 32b, Nick 2026-12-07) ----------
+# Default new loan by tier. Community bank: 5-year fixed, 30-year amortization (CLS CRE case study: 6-year term, 30-year
+# amortization; 5 years is the nearest standard term, an assumption). Agency small: 10-year fixed, 30-year (Fannie Mae
+# Small Mortgage Loan term sheet: terms 5-30 years, up to 30-year amortization). CMBS conduit: 10-year fixed, 30-year.
+TIER_STRUCTURE = {"bank": ("5-year fixed", "amortizing (30-year)", "assumption: nearest standard term to the CLS CRE community-bank case study (6-year term, 30-year amortization)"),
+                  "agency": ("10-year fixed", "amortizing (30-year)", "Fannie Mae Small Mortgage Loan term sheet: terms 5-30 years, up to 30-year amortization"),
+                  "cmbs": ("10-year fixed", "amortizing (30-year)", "standard 10-year conduit loan, sized on a 30-year amortizing payment")}
+SIZING_STRUCTURES = ["3-year floating bridge (IO)", "5-year floating (IO)", "5-year fixed", "7-year fixed", "10-year fixed"]
+SIZING_AMORTS = ["amortizing (30-year)", "amortizing (25-year)", "full interest-only"]
+
+
+def sizing_frame(ptype, noi, ncf, dates):
+    """One synthetic row per sizing date for refi.run: no existing loan, so the balloon is a $1 placeholder (gap unused)."""
+    return pd.DataFrame({"loan_id": [f"sizing-{i}" for i in range(len(dates))], "ptype": ptype, "test_date": pd.to_datetime(dates),
+                         "noi_test": float(noi), "ncf_test": float(ncf), "balloon": 1.0, "orig_term": 120.0, "rate_type": "fixed",
+                         "io_full": False, "io_term": 0.0, "amort_term": 360.0})
+
+
+def tier_overrides(tier, sized, structure, value_given):
+    """Engine overrides that put refi.run on the tier's terms. Floating structures keep the engine's bridge / floating
+    spreads and hurdles (Methods). `sized`: size_property() result (CMBS state + size-band hurdles, cap rate)."""
+    o = {}
+    if "floating" not in structure:
+        if tier in ("bank", "agency"):
+            t = TIERS[tier]
+            from rgr import refi
+            o.update(dscr_min=t["dscr"], dy_min=float("nan"), ltv_max=t["ltv"], spread=refi.AGENCY["spread"])
+        else:
+            h = sized["hurdles"]
+            o.update(dscr_min=float(h["dscr"]), dy_min=float(h["dy"]), ltv_max=float(h["ltv"]))
+    o["cap"] = float(sized["cap"]) if not value_given else None
+    return {k: v for k, v in o.items() if v is not None}
+
+
+def size_with_engine(ptype, state, noi, ncf, asking_price, dates, recent, cal, asof, structure=None, amort=None, overrides=None):
+    """Sizing mode: tier from size_property (today), then refi.run at each date on the tier's default structure (or the
+    user's) with tier hurdles, user overrides on top. With an asking price, the cap rate is NOI / price (value = price
+    today, grown with NOI after). Returns (results frame, tier info dict, structure, amort)."""
+    from rgr import refi
+    guess = sizing_rate(asof, "bank", ptype, cal, asof)[0]
+    sized = size_property(ptype, state, noi, ncf, asking_price, guess, recent, cal)
+    tier = sized["tier"]
+    d_struct, d_amort, d_src = TIER_STRUCTURE[tier]
+    structure, amort = structure or d_struct, amort or d_amort
+    ov = tier_overrides(tier, sized, structure, bool(asking_price))
+    if asking_price:
+        ov["cap"] = noi / asking_price
+    ov.update(overrides or {})
+    frame = sizing_frame(ptype, noi, ncf, dates)
+    res = refi.run(frame, cal, asof, structure, amort, overrides=ov).assign(test_date=frame.test_date)
+    if tier == "agency" and "floating" not in structure:
+        big = res.max_loan > TIERS["agency"]["max"]
+        res.loc[big, "max_loan"] = TIERS["agency"]["max"]
+        res.loc[big, "binding"] = "program maximum ($9M)"
+    res["value"] = np.where(asking_price, asking_price * res.noi_at_test / noi, res.value) if asking_price else res.value
+    info = {"tier": tier, "tier_name": TIERS[tier]["name"], "tier_source": TIERS[tier]["source"], "cohort": sized["hurdles"]["cohort"],
+            "value_src": sized["value_src"], "structure_src": d_src, "default_structure": d_struct, "default_amort": d_amort}
+    return res, info, structure, amort
