@@ -23,7 +23,7 @@ st.subheader("Screens")
 for page, label, text in [
     ("pages/1_Screen.py", "Screen", "Filter and rank loans by refi gap; flags; CSV export; plain-English query box."),
     ("pages/2_Loan_detail.py", "Loan detail", "Step-by-step math, scenarios, structure toggles, overrides, PDF."),
-    ("pages/3_Market_view.py", "CMBS market view", "Maturity wall by quarter; refi gap by origination year and coupon; market filter."),
+    ("pages/3_CMBS_market_view.py", "CMBS market view", "Maturity wall by quarter; refi gap by origination year and coupon; market filter."),
     ("pages/4_Private_loan.py", "Private loan", "Upload a PDF or type in one loan you hold; same engine; sizing mode when there is no loan."),
     ("pages/5_Backtest.py", "Backtest", "December 2023 flags against what happened through November 2026."),
     ("pages/6_Methods_and_sources.py", "Methods and sources", "Every default with its source and as-of date; glossary."),

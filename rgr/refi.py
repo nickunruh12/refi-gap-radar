@@ -92,7 +92,7 @@ def base_rates(loans, s, asof, backtest=False):
 NOI_BASES = {"projected": "Projected (historical growth)", "flat": "Flat (stress)"}  # projected is the default (Nick 2026-12-06)
 NOI_BASIS_NOTES = {"flat": "today's NOI held flat to the test date (stress case)",
                    "projected": "today's NOI grown to the test date at historical same-store growth by type and metro "
-                                "(winsorized 5th-95th pct within type; history, not a forecast)"}
+                                "(trimmed to the 5th-95th percentile within type; history, not a forecast)"}
 
 
 def growth_label(growth, proj_growth=None, level=None, n=None):

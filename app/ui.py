@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from rgr import flags, growth, refi
+from rgr import flags, growth, refi, terms
 from rgr.export import DISCLAIMER
 from rgr.flags import FLAG_NAMES
 
@@ -136,16 +136,27 @@ def p(x, d=1):
     return "not found" if pd.isna(x) else f"{x * 100:.{d}f}%"
 
 
+def gm(gap):
+    """Refi gap in $M: $0 plus the surplus when negative (fix 13)."""
+    return "not found" if pd.isna(gap) else terms.gap_text(gap, m)
+
+
+def gp(gap_pct):
+    """Refi gap % of balloon: 0% plus the surplus share when negative."""
+    return "not found" if pd.isna(gap_pct) else p(gap_pct) if gap_pct > 0 else f"0% (surplus {p(-gap_pct)})"
+
+
 TABLE_COLS = {"name": "Property", "city": "City", "state": "State", "ptype": "Type", "test_date": "Test date",
-              "whole_bal": "Balance ($M)", "balloon": "Balloon ($M)", "max_loan": "Max new loan ($M)", "gap": "Gap ($M)",
-              "gap_pct": "Gap % of balloon", "binding": "Binding test", "band": "Band", "flags": "Flags", "deals": "Deal(s)",
+              "whole_bal": "Balance ($M)", "balloon": "Balloon ($M)", "max_loan": "Max new loan ($M)", "gap": "Refi gap ($M)",
+              "surplus": "Surplus ($M)", "gap_pct": "Refi gap % of balloon", "binding": "Binding test", "band": "Band", "flags": "Flags", "deals": "Deal(s)",
               "loan_id": "Loan ID"}
 
 
 def table(df):
     """Screen table: money in $M, gap % in percent, readable headers."""
-    t = df[[c for c in TABLE_COLS if c in df]].copy()
-    for c in ["whole_bal", "balloon", "max_loan", "gap"]:
+    t = df.assign(surplus=(-df.gap).clip(lower=0), gap=df.gap.clip(lower=0), gap_pct=df.gap_pct.clip(lower=0))
+    t = t[[c for c in TABLE_COLS if c in t]].copy()
+    for c in ["whole_bal", "balloon", "max_loan", "gap", "surplus"]:
         if c in t:
             t[c] = (t[c] / 1e6).round(2)
     if "gap_pct" in t:

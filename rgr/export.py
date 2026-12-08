@@ -52,7 +52,7 @@ FIELD_DOC = {
     "name": "Property name (Schedule AL propertyName)", "ptype": "Property type code (Schedule AL propertyTypeCode)",
     "cbsa_title": "Metro (CBSA) from the zip: Census ZCTA-county and CBSA delineation files", "orig_date": "Origination date",
     "test_date": f"Test date: maturity, or the {terms.ARD} (later post-modification maturity if moved)",
-    "test_basis": "What the test date is (ARD = anticipated repayment date)", "rate": "Current coupon (decimal)",
+    "test_basis": "What the test date is: maturity, anticipated repayment date or post-modification maturity", "rate": "Current coupon (decimal)",
     "whole_bal": "Current whole-loan balance ($), all pari passu pieces", "balloon": "Balloon: amount owed at the test date ($)",
     "noi_test": "Today's NOI used ($), annualized", "ncf_test": "Today's NCF used ($)", "noi_at_test": "NOI at the test date on the flat basis",
     "max_loan": "Max new loan, flat NOI basis ($)", "max_loan_proj": "Max new loan, projected NOI basis ($)",
@@ -122,7 +122,7 @@ def answer_sentence(r):
     return f"Can't refinance: short ${gap / 1e6:,.1f}M ({g('gap_pct'):.0%} of the balloon) {when}. {limit}".strip()
 
 
-TESTED_AT = {"maturity": "maturity", "ARD": "ARD", "post-modification maturity": "modified maturity", "test date override": "chosen date"}
+TESTED_AT = {"maturity": "maturity", "ARD": terms.ARD, "post-modification maturity": "modified maturity", "test date override": "chosen date"}
 
 
 def pct_yr(g):

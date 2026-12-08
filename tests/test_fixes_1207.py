@@ -90,3 +90,41 @@ def test_csv_summary_headers_and_rounding(data):
     assert not any("ARD" in c or "rollover" in c.lower() for c in csv.columns)
     full = pd.read_csv(io.BytesIO(export.full_csv(k)))
     assert "f_rollover" not in full and "why_rollover" not in full
+
+
+BANNED = [r"snapshot", r" ARD\b", r"\bbad rate\b", r"\bhits\b", r"None:", r"Vault", r"outputs/qa", r"\bwent bad\b"]
+
+
+def _banned(text):
+    import re
+    return [b for b in BANNED if re.search(b, text, re.IGNORECASE if b in ("snapshot", "Vault") else 0)]
+
+
+def test_no_banned_words_in_user_facing_text(data):
+    """Done means: user-facing text (every page, PDF, CSV headers, stored reason lines) has none of the banned words."""
+    import io
+
+    from pypdf import PdfReader
+    from streamlit.testing.v1 import AppTest
+
+    from rgr import export
+    pages = ["Home.py", "pages/1_Screen.py", "pages/2_Loan_detail.py", "pages/3_CMBS_market_view.py", "pages/4_Private_loan.py",
+             "pages/5_Backtest.py", "pages/6_Methods_and_sources.py"]
+    for page in pages:
+        at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+        if page != "Home.py":
+            at.switch_page(page).run()
+        parts = [str(e.value) for kind in ("title", "header", "subheader", "markdown", "caption", "info", "warning", "error")
+                 for e in getattr(at, kind)]
+        parts += [str(w.label) for kind in ("button", "selectbox", "multiselect", "text_input", "number_input", "slider",
+                                             "checkbox", "radio", "date_input") for w in getattr(at, kind)]
+        parts += [" ".join(map(str, d.value.columns)) for d in at.dataframe]
+        assert not _banned(" ".join(parts)), (page, _banned(" ".join(parts)))
+    r, _ = data
+    rows = r[(r.bucket == "ranked") & (r.test_basis == "ARD")].head(20)
+    for x in rows.to_dict("records"):
+        text = " ".join(p.extract_text() for p in PdfReader(io.BytesIO(export.loan_pdf(x, "2026-12-01"))).pages)
+        assert not _banned(text), _banned(text)
+    assert not _banned(export.summary_csv(rows.assign(noi_basis="Flat"), "meta").decode().splitlines()[1])
+    for c in ["bucket_reason", "why_hidden_stress", "why_stale_value", "why_refi_gap", "why_noi_at_risk", "why_step_up", "be_note"]:
+        assert not _banned(" ".join(r[c].dropna().astype(str).unique())), c

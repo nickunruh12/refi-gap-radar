@@ -16,7 +16,7 @@ Rollover, NOI at risk and the tenant tab apply only to office, retail, industria
 import numpy as np
 import pandas as pd
 
-from rgr import engine
+from rgr import engine, terms
 from rgr.normalize import LONG_LEASE_TYPES
 
 CUTOFFS = {"hidden_stress_dscr": 1.0, "stale_ltv": 0.75, "stale_value_drop": 0.25, "noi_risk_dscr": 1.0}
@@ -26,7 +26,7 @@ CUTOFF_LABELS = {"hidden_stress_dscr": "Hidden stress: payment current and DSCR 
 FLAG_NAMES = {"f_hidden_stress": "Hidden stress", "f_refi_gap": "Refi gap", "f_stale_value": "Stale value", "f_noi_at_risk": "NOI at risk"}
 CONTEXT_NAMES = {"f_rollover": "Rollover (context)", "f_step_up": "Payment step-up"}
 FILTER_FLAGS = {**FLAG_NAMES, "f_step_up": "Payment step-up"}  # Screen's "Must carry flags" list
-TESTED_AT = {"ARD": "ARD", "post-modification maturity": "modified maturity"}
+TESTED_AT = {"ARD": terms.ARD, "post-modification maturity": "modified maturity"}
 
 
 def fmt_x(v):
@@ -58,7 +58,7 @@ def compute(loans, res, cutoffs=None):
         e = loans[f"ten{i}_exp"]
         hit = long_lease & e.notna() & (e >= lo) & (e <= loans.test_date)
         txt = (loans[f"ten{i}"].fillna("tenant").astype(str) + " lease expires " + e.dt.strftime("%Y-%m-%d").fillna("")
-               + f" (leaseExpiration{['', 'Largest', 'SecondLargest', 'ThirdLargest'][i]}TenantDate)")
+               + f" ({['', 'largest', 'second-largest', 'third-largest'][i]} tenant's lease)")
         why = why.where(~hit | (why != ""), txt)
         roll |= hit
     f["f_rollover"] = roll; f["why_rollover"] = why.where(roll, "")
@@ -87,7 +87,7 @@ def compute(loans, res, cutoffs=None):
         ~f.f_hidden_stress, "",
         np.where(step, "DSCR " + fmt_x(dscr_now) + " on today's interest-only payment, " + fmt_x(f.dscr_post_io)
                  + " once amortization starts on " + io_end,
-                 "Payment current (paymentStatusLoanCode " + loans.status + ") but NCF / debt service = " + fmt_x(dscr_now)))
+                 "Payment current, but NCF / debt service = " + fmt_x(dscr_now)))
 
     # refi gap
     f["f_refi_gap"] = res.gap > 0
@@ -101,7 +101,7 @@ def compute(loans, res, cutoffs=None):
     f["f_stale_value"] = (f.ltv_now > c["stale_ltv"]) | (f.value_gap > c["stale_value_drop"])
     f["why_stale_value"] = np.where(f.f_stale_value, "Implied value (NOI / " + (res.cap * 100).round(2).astype(str) + "% cap): current LTV "
                                     + (f.ltv_now * 100).round(0).astype(str) + "%, value " + (f.value_gap * 100).round(0).astype(str)
-                                    + "% below valuationSecuritizationAmount", "")
+                                    + "% below the appraised value at securitization", "")
 
     # NOI at risk if the largest tenant leaves (SF share applied to gross revenue)
     sf = loans[["ten1_sf", "ten2_sf", "ten3_sf"]].max(axis=1)
@@ -120,3 +120,16 @@ def compute(loans, res, cutoffs=None):
         f[k] = f[k].fillna(False).astype(bool)
     f["flags"] = f[list(FLAG_NAMES)].apply(lambda r: ", ".join(FLAG_NAMES[k] for k in FLAG_NAMES if r[k]), axis=1)
     return f
+
+
+def backtest_metrics(b, flag, name):
+    """One backtest row: of loans flagged in Dec 2023 (column `flag`), how many later went bad (column `bad`), vs unflagged."""
+    f = b[flag].fillna(False).astype(bool)
+    bad = b.bad
+    n_f = int(f.sum()); n_u = int((~f).sum())
+    hits = int((f & bad).sum())
+    hit_rate = hits / n_f if n_f else np.nan
+    base = (bad & ~f).sum() / n_u if n_u else np.nan
+    recall = hits / bad.sum() if bad.sum() else np.nan
+    return {"flag": name, "flagged": n_f, "hits": hits, "hit_rate": hit_rate, "base_rate_unflagged": base,
+            "lift": hit_rate / base if base else np.nan, "recall": recall}

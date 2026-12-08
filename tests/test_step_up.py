@@ -29,7 +29,7 @@ def test_synthetic_step_up(results):
     assert f.f_hidden_stress == (min(f.dscr_now, post) < 1.0)
     rise = x.whole_bal[0] * engine.amort_constant(x.rate[0], 360) / flags.whole_ds_now(x)[0] - 1
     assert f.why_step_up == (f"interest-only ends 2027-10; payment rises {rise:.0%} to P&I and DSCR falls from {flags.fmt_x(f.dscr_now)} "
-                             f"to {flags.fmt_x(post)} before the {x.test_date[0]:%Y-%m} {'ARD' if x.test_basis[0] == 'ARD' else 'maturity'}.")
+                             f"to {flags.fmt_x(post)} before the {x.test_date[0]:%Y-%m} {'anticipated repayment date' if x.test_basis[0] == 'ARD' else 'maturity'}.")
 
 
 def test_results_scope_and_rule(results):

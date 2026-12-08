@@ -3,7 +3,7 @@ import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import ai, export, flags, refi
+from rgr import ai, export, flags, refi, terms
 from rgr.filters import BANDS, PTYPES, apply_filters, bucket_filters, describe
 
 NO_MATCH = "No loans match these filters. Clear the question filters or widen the sidebar filters."
@@ -12,6 +12,7 @@ basis = ui.hurdle_basis()
 noi_basis = ui.noi_basis()
 r = ui.results(hurdle_basis=basis, noi_basis=noi_basis)
 ranked_all = r[r.bucket == "ranked"]
+st.caption(terms.scope_line(ranked_all.balloon.sum() / 1e9))
 
 # ----- plain-English query box (AI) -----
 with st.form("query"):
@@ -35,7 +36,7 @@ sb = st.sidebar
 sb.header("Filters")
 tmin, tmax = ranked_all.test_date.min().to_period("M"), ranked_all.test_date.max().to_period("M")
 months = pd.period_range(tmin, tmax, freq="M").astype(str).tolist()
-t_from, t_to = sb.select_slider("Test date (maturity or ARD)", months, value=(months[0], months[-1]))
+t_from, t_to = sb.select_slider("Test date (maturity or anticipated repayment date)", months, value=(months[0], months[-1]))
 types = sb.multiselect("Property type", sorted(ranked_all.ptype.dropna().unique()), format_func=lambda c: f"{c} {PTYPES.get(c, '')}")
 states = sb.multiselect("State", sorted(ranked_all.state.dropna().unique()))
 market = sb.selectbox("Market (metro)", ui.markets(), help=ui.MARKET_HELP)
@@ -87,7 +88,7 @@ BUCKET_NOTE = ("Filters applied here: test date, property type, state, metro, vi
 fb = bucket_filters(f)
 with tab_d:
     d = apply_filters(r[r.bucket == "distressed"], fb)
-    st.caption("Already in trouble (payment status 1-6, open special servicing, modified, or matured / past ARD unpaid). Shown separately, not ranked.")
+    st.caption("Already in trouble (payment status 1-6, open special servicing, modified, or matured or past the anticipated repayment date unpaid). Shown separately, not ranked.")
     st.caption(BUCKET_NOTE)
     ui.dataframe(ui.bucket_table(d), hide_index=True, width="stretch")
 with tab_i:

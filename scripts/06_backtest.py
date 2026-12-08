@@ -16,7 +16,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rgr.flags import CONTEXT_NAMES, FLAG_NAMES
+from rgr.flags import CONTEXT_NAMES, FLAG_NAMES, backtest_metrics
 
 NAMES = {**FLAG_NAMES, **CONTEXT_NAMES, "f_refi_gap": "Refi gap (flat NOI)", "f_refi_gap_proj": "Refi gap (projected NOI)"}
 
@@ -108,15 +108,7 @@ def apply_resolution(b):
 
 
 def metrics(b, flag):
-    f = b[flag].fillna(False).astype(bool)
-    bad = b.bad
-    n_f = int(f.sum()); n_u = int((~f).sum())
-    hits = int((f & bad).sum())
-    hit_rate = hits / n_f if n_f else np.nan
-    base = (bad & ~f).sum() / n_u if n_u else np.nan
-    recall = hits / bad.sum() if bad.sum() else np.nan
-    return {"flag": NAMES.get(flag, flag), "flagged": n_f, "hits": hits, "hit_rate": hit_rate, "base_rate_unflagged": base,
-                "lift": hit_rate / base if base else np.nan, "recall": recall}
+    return backtest_metrics(b, flag, NAMES.get(flag, flag))
 
 
 BASES = ["f_refi_gap", "f_refi_gap_proj"]

@@ -49,7 +49,7 @@ panel = [
     ("Origination date", d8(x.orig_date), "originationDate"),
     ("Maturity date", d8(x.mat), "maturityDate"),
     ("ARD", d8(x.ard), "hyperAmortizingDate"),
-    ("Test date", f"{d8(x.test_date)} ({x.test_basis})", "ARD if any, else maturity (later post-modification maturity if moved)"),
+    ("Test date", f"{d8(x.test_date)} ({export.basis_text(x.test_basis)})", "Anticipated repayment date if any, else maturity (later post-modification maturity if moved)"),
     ("Original term", f"{x.orig_term:.0f} months", "originalTermLoanNumber"),
     ("IO period", "full term" if x.io_full else f"{x.io_term:.0f} months" if x.io_term > 0 else "none", "originalInterestOnlyTermNumber"),
     ("IO months remaining", io_now, f"as of the {d8(x.report_end)} report"),
@@ -77,7 +77,7 @@ e1, e2 = st.columns(2)
 term_txt = ("interest-only to maturity" if x.io_full else
             f"IO {x.io_term:.0f} months, then {x.amort_term:.0f}-month amortization" if x.io_term > 0 else f"{x.amort_term:.0f}-month amortization")
 e1.markdown(f"**Coupon:** {ui.p(x.rate, 3)}, {x.rate_type}  \n"
-            f"**{'ARD' if pd.notna(x.ard) else 'Maturity'}:** {d8(x.test_date)}" + (f" (maturity {d8(x.mat)})" if pd.notna(x.ard) else "") + "  \n"
+            f"**{'Anticipated repayment date' if pd.notna(x.ard) else 'Maturity'}:** {d8(x.test_date)}" + (f" (maturity {d8(x.mat)})" if pd.notna(x.ard) else "") + "  \n"
             f"**Payments:** {term_txt}  \n"
             f"**Whole-loan balance:** {ui.m(x.whole_bal)}")
 dscr_then = flags.fmt_x(x.dscr_sec_ncf)
@@ -124,7 +124,7 @@ growth = c3.number_input("NOI growth to test date (%/yr)", step=0.5, key=gkey,
                          help=f"Default: {refi.NOI_BASES[noi_basis]} ({'historical rate' if noi_basis == 'projected' else '0%'}).")
 if pd.notna(x.hist_growth):
     c3.caption(f"History: {x.hist_growth * 100:.2f}%/yr ({x.hist_growth_level}, {x.hist_growth_n:.0f} loans); "
-               f"{x.growth_proj * 100:.2f}%/yr winsorized (Projected basis). Not a forecast.")
+               f"{x.growth_proj * 100:.2f}%/yr, trimmed to the 5th-95th percentile (Projected basis). Not a forecast.")
 line_slot = st.empty()  # "New loan: ..." line, filled once the overrides are read
 t1, t2 = st.columns([3, 1])
 basis = ui.hurdle_basis(t1, key=K("median"))
@@ -164,7 +164,7 @@ with st.expander("Overrides (blank = default shown)"):
                                   help="Blank = forward index + spread. When filled it replaces both for the new loan; Rate shock still moves the +/-100 bp scenarios.")
     lo_date = min(pd.Timestamp(ui.ASOF), x.test_date).date()
     test_date = ovr(o9, "date_input", "Test date", x.test_date.date(), "ovr_test_date", min_value=lo_date,
-                    max_value=pd.Timestamp("2060-12-31").date(), help="Default: maturity, or the ARD. The balloon is re-run to this date.")
+                    max_value=pd.Timestamp("2060-12-31").date(), help="Default: maturity, or the anticipated repayment date. The balloon is re-run to this date.")
     ov = {"dscr_min": dscr, "dy_min": dy / 100 if dy > 0 else float("nan"), "ltv_max": ltv / 100, "cap": cap / 100,
           "spread": spread / 100, "cost_pct": cost / 100, "rate_shift": shift / 10_000, "noi_growth": growth / 100}
     defaults = {"dscr_min": base.dscr_min, "dy_min": base.dy_min, "ltv_max": base.ltv_max, "cap": base.cap,
@@ -256,13 +256,13 @@ if choices:
     U = "User Override Scenario"
     ROWS = ["New-loan structure", "Hurdle basis", "Min DSCR", "Min debt yield", "Max LTV", "Cap rate", "Spread", "All-in rate",
             "Closing costs", "Rate shock", "NOI growth to test date", "Today's NOI", "Test date",
-            "NOI at test date", "Max new loan", "Refi gap", "Gap % of balloon", "Binding test", "Break-even all-in rate"]
+            "NOI at test date", "Max new loan", "Refi gap", "Refi gap % of balloon", "Binding test", "Break-even all-in rate"]
 
     def col(v, hb, cost_pct, shock_bp, g, noi, date):
         return [f"{v.s_term:.0f}-year {v.s_rate_type}, {refi.amort_text(v)}", hb, f"{v.dscr_min:.2f}x",
                 "none" if pd.isna(v.dy_min) else ui.p(v.dy_min, 2), ui.p(v.ltv_max, 1), ui.p(v.cap, 2), ui.p(v.spread, 2),
                 ui.p(v.all_in, 2), ui.p(cost_pct, 2), f"{shock_bp:+.0f} bp", f"{g * 100:.2f}%/yr", ui.m(noi), f"{date:%Y-%m-%d}",
-                ui.m(v.noi_at_test), export.max_loan_text(v.max_loan), ui.m(v.gap), ui.p(v.gap_pct), v.binding, refi.break_even_text(v)]
+                ui.m(v.noi_at_test), export.max_loan_text(v.max_loan), ui.gm(v.gap), ui.gp(v.gap_pct), v.binding, refi.break_even_text(v)]
     hb = "Typical lender (median)" if basis == "median" else "Lender limit"
     comp = pd.DataFrame({"": ROWS,
                          "Default": col(default_res, "Lender limit", 0.015, 0, default_growth, orig.noi_test, orig.test_date),
@@ -277,14 +277,14 @@ if choices:
 else:
     st.caption("Flat NOI stress (the Default scenario with today's NOI held flat to the test date): " + (
         f"gap {ui.m(stress.gap)} ({ui.p(stress.gap_pct)} of the balloon), binding test {stress.binding}." if stress.gap > 0
-        else f"refinances, {ui.m(-stress.gap)} to spare."))
+        else f"refi gap $0, surplus {ui.m(-stress.gap)}."))
 
 st.subheader("Details")
 with st.expander("Step by step"):
     ui.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
     st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.rate, 3)}, "
                f"{'interest-only to the test date' if x.io_full else f'IO {x.io_term:.0f} months, amortization {x.amort_term:.0f} months'}; "
-               f"{x.months_to_test:.0f} months from the {x.report_end:%Y-%m-%d} report to the {x.test_basis} on {x.test_date:%Y-%m-%d}. "
+               f"{x.months_to_test:.0f} months from the {x.report_end:%Y-%m-%d} report to the {export.basis_text(x.test_basis)} on {x.test_date:%Y-%m-%d}. "
                f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
 with st.expander("Scenarios"):
     cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**run_ov, "cap_shift": 0.005}, hurdle_basis=basis).iloc[0]
@@ -293,7 +293,7 @@ with st.expander("Scenarios"):
         "Scenario": ["Forward base", "Rate +100 bp", "Rate -100 bp", "Today's rates (reference)", "Cap rate +50 bp", "Cap rate -50 bp"],
         "All-in rate": [ui.p(cur.all_in, 2), ui.p(cur.all_in + 0.01, 2), ui.p(cur.all_in - 0.01, 2), ui.p(cur.today_rate, 2), ui.p(cur.all_in, 2), ui.p(cur.all_in, 2)],
         "Cap rate": [ui.p(cur.cap, 2)] * 4 + [ui.p(cap_up.cap, 2), ui.p(cap_dn.cap, 2)],
-        "Gap % of balloon": [ui.p(cur.gap_pct), ui.p(cur.gap_up100), ui.p(cur.gap_down100), ui.p(cur.gap_today), ui.p(cap_up.gap_pct), ui.p(cap_dn.gap_pct)],
+        "Refi gap % of balloon": [ui.gp(v) for v in (cur.gap_pct, cur.gap_up100, cur.gap_down100, cur.gap_today, cap_up.gap_pct, cap_dn.gap_pct)],
     }), hide_index=True)
 with st.expander("Download"):
     st.download_button("Download one-page PDF", export.loan_pdf(full, ui.ASOF), f"refi_gap_{loan_id}.pdf", "application/pdf")

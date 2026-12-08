@@ -64,7 +64,7 @@ def _ni(at, label):
 
 ROWS = ["New-loan structure", "Hurdle basis", "Min DSCR", "Min debt yield", "Max LTV", "Cap rate", "Spread", "All-in rate",
         "Closing costs", "Rate shock", "NOI growth to test date", "Today's NOI", "Test date",
-        "NOI at test date", "Max new loan", "Refi gap", "Gap % of balloon", "Binding test", "Break-even all-in rate"]
+        "NOI at test date", "Max new loan", "Refi gap", "Refi gap % of balloon", "Binding test", "Break-even all-in rate"]
 
 
 def _comp(at):

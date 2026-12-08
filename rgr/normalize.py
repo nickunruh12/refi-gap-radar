@@ -323,7 +323,7 @@ def scope(d, asof):
         if mod:
             r.append("modified")
         if mat:
-            r.append("past ARD, still outstanding" if basis == "ARD" else "matured, still outstanding")
+            r.append("past the anticipated repayment date, still outstanding" if basis == "ARD" else "matured, still outstanding")
         reasons.append("; ".join(r))
     distress = pd.Series(reasons, index=d.index)
     no_fin = d.noi_ann.isna() & d.noi_sec.isna()

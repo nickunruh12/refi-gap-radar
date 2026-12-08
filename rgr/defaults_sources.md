@@ -1,7 +1,7 @@
 # Public sources for defaults not calibrated from Schedule AL
 
 Researched 2026-12-02 (web, via Exa search). Each value: source URL, as-of date, quoted line. Public web only; no licensed data.
-Calibrated defaults (conduit spreads, DSCR / debt yield / LTV hurdles, cap rates) come from the filings themselves: see outputs/qa/calibration.md.
+Calibrated defaults (conduit spreads, DSCR / debt yield / LTV hurdles, cap rates) come from the filings themselves: see the calibrated hurdles table.
 
 ## Floating bridge (3-year floating structure)
 | Metric | Value used | Type | Source | As-of | Quote |
@@ -49,6 +49,6 @@ Cross-check: Fitch multiborrower CMBS criteria (effective 2026-01-30): "the typi
 | CBRE press release (conflicts with report) | Commercial LTV 64.3% | https://www.cbre.com/press-releases/commercial-real-estate-lending-market-in-transition-q3-2026 | 2026-11-09 | "Commercial loan-to-value ratios averaged 64.3% in Q3 2026, down from 66.9%" |
 | Trepp (TreppTalk, public blog) | 2026 conduit book: LTV 58.5%, debt yield 13.20%, DSCR 1.89x; multifamily all CMBS: DY 8.20%, LTV 68.4%, DSCR 1.33x | https://www.trepp.com/trepptalk/office-deals-led-cmbs-growth-through-july-2026 | 2026-08-11 | "the conduit channel underwrote ... at a lower 58.5% LTV, a wider 13.20% debt yield, and a higher 1.89x DSCR"; "multifamily arrived with the thinnest debt yield of any major type at 8.20%" |
 | CRED iQ conduit (Jun-Aug 2026) | MF LTV 62.0%; office LTV 49.5% / DSCR 1.94x; retail LTV 47.8% / DY 20.3%; hotel DY 22.4% | https://cred-iq.com/blog/2026/09/17/ (state of conduit CMBS) | 2026-09-17 | "Retail's LTV fell 10.2 points, to 47.8%, while its debt yield jumped 8.1 points, to 20.3%" |
-| Scotsman Guide quoting Trepp (vault page) | 2026 YTD DY: lodging 12.69%, retail 11.37%, office 10.11% | https://www.scotsmanguide.com/news/cmbs-issuance-passes-76-billion-in-the-first-seven-months-of-2026/ | Jul 2026 | (from CRE Vault refi-gap-radar page) |
+| Scotsman Guide quoting Trepp | 2026 YTD DY: lodging 12.69%, retail 11.37%, office 10.11% | https://www.scotsmanguide.com/news/cmbs-issuance-passes-76-billion-in-the-first-seven-months-of-2026/ | Jul 2026 | figures as reported in the article |
 
-Caveat shown in the app: forward curves are market-implied expectations including a term premium, not forecasts; Chatham notes the forward curve "has historically been a poor predictor of actual future rates" (cf.com/insights/interest-rate-cap-payout-mechanics, per the CRE Vault page).
+Caveat shown in the app: forward curves are market-implied expectations including a term premium, not forecasts.
