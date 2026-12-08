@@ -48,6 +48,19 @@ def scope_line(balloon_bn):
             "Not bank, life company, agency or CLO debt.")
 
 
+def money(x, d=1):
+    """Dollars for display (fixes 27c, 31): under $1M in thousands ($661K), else millions ($1.2M); the sign goes before
+    the dollar sign (-$0.1M)."""
+    if x is None or x != x:
+        return "not found"
+    sign, a = ("-" if x < 0 else ""), abs(x)
+    if a < 0.5:
+        return "$0"
+    if round(a / 1e3) < 1000:
+        return f"{sign}${a / 1e3:,.0f}K"
+    return f"{sign}${a / 1e6:,.{d}f}M"
+
+
 def gap_text(gap, money):
     """Display a refi gap: $0 plus the surplus when negative. `money` formats dollars."""
     return money(gap) if gap > 0 else f"{money(0)} (surplus {money(-gap)})"

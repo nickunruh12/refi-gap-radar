@@ -53,17 +53,20 @@ for n in CHIPS:
 # ----- heatmap -----
 st.subheader(f"CMBS refi gap by vintage and coupon ({basis_name} NOI)")
 cut = ranked_all.balloon.quantile(0.99)  # fixed threshold over all ranked loans, so filters don't move it
-big = ranked[ranked.balloon > cut]
-h0 = ranked[ranked.balloon <= cut].copy()
+n_big = int((ranked_all.balloon > cut).sum())
+h0 = ranked.copy()  # fix 27a (Nick 2026-12-07): every loan stays in; weight capped at the 99th-percentile balloon
 edges, labels = [0, 3, 4, 5, 6, 7, 100], ["<3%", "3-4%", "4-5%", "5-6%", "6-7%", "7%+"]
 h0["coupon_band"] = pd.cut(h0.rate * 100, edges, labels=labels, right=False)
 h0["vintage"] = h0.orig_date.dt.year
 h0["gap_pos"] = h0.gap.clip(lower=0)
-h = h0.groupby(["coupon_band", "vintage"], observed=True).agg(gap=("gap_pos", "sum"), balloon=("balloon", "sum"), n=("loan_id", "size")).reset_index()
+w = (cut / h0.balloon).clip(upper=1)  # a $680M loan counts as $340M: balloon and gap scaled by the same factor
+h0["bal_w"], h0["gap_w"] = h0.balloon * w, h0.gap_pos * w
+h = h0.groupby(["coupon_band", "vintage"], observed=True).agg(gap=("gap_pos", "sum"), balloon=("balloon", "sum"), gap_w=("gap_w", "sum"),
+                                                               bal_w=("bal_w", "sum"), n=("loan_id", "size")).reset_index()
 years = list(range(int(h0.vintage.min()), int(h0.vintage.max()) + 1)) if len(h0) else []
 piv = lambda col: h.pivot(index="coupon_band", columns="vintage", values=col).reindex(index=labels, columns=years)
 n, gap, bal = piv("n").fillna(0), piv("gap"), piv("balloon")
-share = (gap / bal * 100).where(n >= 5)
+share = (piv("gap_w") / piv("bal_w") * 100).where(n >= 5)
 text = np.where(n >= 10, share.round(0).astype("Int64").astype(str) + "%", np.where(n >= 5, share.round(0).astype("Int64").astype(str) + "% n<10", ""))
 custom = np.dstack([n.to_numpy(), gap.fillna(0).to_numpy() / 1e6, bal.fillna(0).to_numpy() / 1e6])
 fig2 = go.Figure(go.Heatmap(z=share.to_numpy(), x=[str(y) for y in years], y=labels, text=text, texttemplate="%{text}", customdata=custom,
@@ -74,6 +77,6 @@ fig2.update_layout(xaxis={"title": "Origination year", "tickmode": "array", "tic
 st.plotly_chart(fig2, width="stretch")
 st.caption("Each box = combined refi gap / combined balloon for all loans with that origination year and coupon. Loans with no gap count as zero. "
            "Boxes with fewer than 5 loans are blank; 5-9 loans are marked n<10.")
-st.caption(f"Left out of this heatmap only: {len(big):,} loans with balloons above ${cut / 1e6:,.0f}M (the 99th percentile of all ranked loans), "
-           f"${big.balloon.sum() / 1e9:,.1f}bn of balloons, so a few very large loans don't color a whole box.")
+st.caption(f"Every loan included. Loans over {ui.m(cut, 0)} ({n_big} loans) count as {ui.m(cut, 0)} here so one loan can't set a box's color. "
+           "Hover shows the true dollars and loan count.")
 ui.footer()

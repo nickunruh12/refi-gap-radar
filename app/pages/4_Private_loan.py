@@ -295,7 +295,7 @@ if ss.get("private_missing"):
 x = ss.get("private_result")
 if x and x.get("mode") == "sizing":
     st.header("Sizing mode")
-    st.markdown("No existing loan in these documents, so there is no refi gap to test. Sizing mode: how much debt this property "
+    st.markdown("No existing loan entered or found, so there is no refi gap to test. Sizing mode: how much debt this property "
                 "supports. Upload a term sheet, loan agreement or note to run the refi test.")
     st.caption(f"NOI basis: {x['noi_basis']}. Reserves ${x['reserves']:,.0f} ({x['res_label']}). NOI growth {x['growth'] * 100:.2f}%/yr to the later date.")
     cols = st.columns(len(x["runs"]) + 2)
@@ -317,7 +317,7 @@ if x and x.get("mode") == "sizing":
     s0 = x["runs"][0]
     st.caption(f"Tier: {s0['tier_name']}. Source: {s0['tier_source']} Hurdle cohort: {s0['hurdles']['cohort']}.")
     st.caption(f"Value: {s0['value_src']}. Rate: {s0['rate_lbl']}. DSCR sized on a 30-year amortizing payment. "
-               "No refi gap, hidden stress or refi gap flags in sizing mode.")
+               "No refi gap or hidden stress flags in sizing mode.")
 elif x:
     st.header(f"Result (NOI basis: {x['noi_kind']})")
     a, b, c, e = st.columns(4)

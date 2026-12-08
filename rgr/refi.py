@@ -248,8 +248,8 @@ def be_caption(no_debt, cap, cap_loan, stop_rate, be_rate):
     if cap:
         verb = "caps" if cap in ("LTV", "debt yield") else "cap"
         if pd.isna(stop_rate):
-            return f"No rate closes the gap: {cap} {verb} the loan at ${cap_loan / 1e6:,.1f}M at any rate."
-        return f"No rate closes the gap. Below about {stop_rate * 100:.1f}%, {cap} {verb} the loan at ${cap_loan / 1e6:,.1f}M."
+            return f"No rate closes the gap: {cap} {verb} the loan at {terms.money(cap_loan)} at any rate."
+        return f"No rate closes the gap. Below about {stop_rate * 100:.1f}%, {cap} {verb} the loan at {terms.money(cap_loan)}."
     if pd.isna(be_rate):
         return "No rate at or above 0% closes the gap: amortization alone keeps the DSCR loan below the balloon."
     return f"The gap closes at an all-in rate of {be_rate * 100:.2f}% or lower."
@@ -261,7 +261,7 @@ def break_even_text(r):
         return f"n/a: {terms.NO_DEBT.lower()}"
     cap = r.get("be_cap") or ""
     if cap:
-        return f"n/a: {cap} {'caps' if cap in ('LTV', 'debt yield') else 'cap'} the loan at ${r['be_cap_loan'] / 1e6:,.1f}M"
+        return f"n/a: {cap} {'caps' if cap in ('LTV', 'debt yield') else 'cap'} the loan at {terms.money(r['be_cap_loan'])}"
     return "n/a" if pd.isna(r.get("be_rate")) else f"{r['be_rate'] * 100:.2f}%"
 
 

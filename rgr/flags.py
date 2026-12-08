@@ -99,9 +99,10 @@ def compute(loans, res, cutoffs=None):
     f["value_gap"] = 1 - v / loans.val_sec
     f["ltv_now"] = loans.whole_bal / v
     f["f_stale_value"] = (f.ltv_now > c["stale_ltv"]) | (f.value_gap > c["stale_value_drop"])
-    f["why_stale_value"] = np.where(f.f_stale_value, "Implied value (NOI / " + (res.cap * 100).round(2).astype(str) + "% cap): current LTV "
+    neg = loans.noi_test <= 0  # fix 27c: no implied value from a negative NOI
+    f["why_stale_value"] = np.where(f.f_stale_value & neg, "Implied value n/a (NOI is negative): current LTV n/a", np.where(f.f_stale_value, "Implied value (NOI / " + (res.cap * 100).round(2).astype(str) + "% cap): current LTV "
                                     + (f.ltv_now * 100).round(0).astype(str) + "%, value " + (f.value_gap * 100).round(0).astype(str)
-                                    + "% below the appraised value at securitization", "")
+                                    + "% below the appraised value at securitization", ""))
 
     # NOI at risk if the largest tenant leaves (SF share applied to gross revenue)
     sf = loans[["ten1_sf", "ten2_sf", "ten3_sf"]].max(axis=1)
@@ -114,7 +115,7 @@ def compute(loans, res, cutoffs=None):
     f["dscr_after_top_tenant"] = (loans.ncf_test - lost) / ds
     f["dy_after_top_tenant"] = (loans.noi_test - lost) / loans.whole_bal
     f["f_noi_at_risk"] = long_lease & (f.dscr_after_top_tenant < c["noi_risk_dscr"])
-    f["why_noi_at_risk"] = np.where(f.f_noi_at_risk, "Largest tenant = " + (share * 100).round(0).astype(str) + "% of NRA (SF share, labeled); DSCR after = "
+    f["why_noi_at_risk"] = np.where(f.f_noi_at_risk, "Largest tenant = " + (share * 100).round(0).astype(str) + "% of NRA (share of square feet); DSCR after = "
                                     + fmt_x(f.dscr_after_top_tenant) + " before downtime, TI and LC", "")
     for k in [*FLAG_NAMES, *CONTEXT_NAMES]:
         f[k] = f[k].fillna(False).astype(bool)

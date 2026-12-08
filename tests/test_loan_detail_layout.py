@@ -35,7 +35,7 @@ def test_answer_sentence_cases(ranked):
 def test_negative_max_loan_never_shown(ranked):
     neg = ranked[ranked.binding == engine.NO_DEBT].iloc[0].to_dict()
     cells = {c[0]: c for c in export.card_cells(neg)}
-    assert cells["Max new loan"][1] == "$0.0M" and cells["Max new loan"][2] == "cash flow can't support any debt"
+    assert cells["Max new loan"][1] == "$0" and cells["Max new loan"][2] == "cash flow can't support any debt"
     rows = {k: v for k, v, _ in export.loan_rows(neg)}
     assert rows["Max new loan"] == "$0.00M (cash flow can't support any debt)"
     assert cells["Refi gap"][3] == "red"

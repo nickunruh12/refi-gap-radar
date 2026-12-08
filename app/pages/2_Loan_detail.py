@@ -18,6 +18,9 @@ asked = st.session_state.get("loan_id")  # set by Screen's "Open loan detail"
 if asked in ids and st.session_state.get("_loan_opened") != asked:
     st.session_state["loan_pick"] = asked
     st.session_state["_loan_opened"] = asked
+DEMO = "BENCHMARK-2019-B9-MORTGAGE-TRUST-1"  # fix 27b: open on 3 Park Avenue (the demo loan), else the top-ranked loan
+if st.session_state.get("loan_pick") not in ids:
+    st.session_state["loan_pick"] = DEMO if DEMO in ids else pool[pool.bucket == "ranked"].loan_id.iloc[0]
 loan_id = st.selectbox("Loan", ids, key="loan_pick", format_func=lambda i: f"{names.get(i)} ({i})")
 row = pool[pool.loan_id == loan_id].reset_index(drop=True)
 x = row.iloc[0]

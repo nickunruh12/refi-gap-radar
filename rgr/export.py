@@ -80,7 +80,7 @@ def _latin1(text):
 
 
 def _money(x):
-    return "not found" if pd.isna(x) else f"${x / 1e6:,.2f}M"
+    return terms.money(x, 2)
 
 
 def _pct(x, d=2):
@@ -105,11 +105,11 @@ def answer_sentence(r):
     if not bal or bal <= 0:
         return f"Nothing to refinance: the loan fully amortizes before {date}."
     if mx <= 0:
-        return (f"Can't refinance: {NO_DEBT} {when}. Cash flow at the test date is ${g('ncf_at_test') / 1e6:,.1f}M "
-                f"against a ${bal / 1e6:,.1f}M balloon.")
+        return (f"Can't refinance: {NO_DEBT} {when}. Cash flow at the test date is {terms.money(g('ncf_at_test'))} "
+                f"against a {terms.money(bal)} balloon.")
     if gap <= 0:
-        return (f"Refinances: a lender could size ${mx / 1e6:,.1f}M {when}, ${-gap / 1e6:,.1f}M more than the "
-                f"${bal / 1e6:,.1f}M balloon after closing costs.")
+        return (f"Refinances: a lender could size {terms.money(mx)} {when}, {terms.money(-gap)} more than the "
+                f"{terms.money(bal)} balloon after closing costs.")
     limit = {
         "DSCR": "Debt service coverage limits the new loan" + (
             f"; today's cash flow covers {fmt_x(g('dscr_now'))} of debt service (a new lender needs {g('dscr_min'):.2f}x)."
@@ -117,9 +117,9 @@ def answer_sentence(r):
         "Debt yield": f"Debt yield limits the new loan; NOI at the test date is {g('noi_at_test') / bal:.1%} of the balloon "
                       f"(lender needs {g('dy_min'):.1%}).",
         "LTV": f"Loan-to-value limits the new loan; the balloon is {bal / g('value'):.0%} of the implied value of "
-               f"${g('value') / 1e6:,.1f}M (lender maximum {g('ltv_max'):.0%}).",
+               f"{terms.money(g('value'))} (lender maximum {g('ltv_max'):.0%}).",
     }.get(g("binding"), "")
-    return f"Can't refinance: short ${gap / 1e6:,.1f}M ({g('gap_pct'):.0%} of the balloon) {when}. {limit}".strip()
+    return f"Can't refinance: short {terms.money(gap)} ({g('gap_pct'):.0%} of the balloon) {when}. {limit}".strip()
 
 
 TESTED_AT = {"maturity": "maturity", "ARD": terms.ARD, "post-modification maturity": "modified maturity", "test date override": "chosen date"}
@@ -168,11 +168,11 @@ def card_cells(r):
     """Result card: (label, value, note, color) for balloon, max new loan, refi gap, binding test, break-even."""
     gap = r.get("gap")
     be = refi.break_even_text(r)
-    gap_cell = (("Refi gap", f"${gap / 1e6:,.1f}M", f"{r.get('gap_pct'):.1%} of the balloon", "red") if gap > 0
-                else ("Refi gap", "Refinances", f"${-gap / 1e6:,.1f}M to spare", "green"))
+    gap_cell = (("Refi gap", terms.money(gap), f"{r.get('gap_pct'):.1%} of the balloon", "red") if gap > 0
+                else ("Refi gap", "Refinances", f"{terms.money(-gap)} to spare", "green"))
     mx = r.get("max_loan")
-    return [("Balloon at test date", f"${r.get('balloon') / 1e6:,.1f}M", f"{pd.Timestamp(r.get('test_date')):%Y-%m-%d}", None),
-            ("Max new loan", "$0.0M" if mx <= 0 else f"${mx / 1e6:,.1f}M", NO_DEBT if mx <= 0 else "", None),
+    return [("Balloon at test date", terms.money(r.get('balloon')), f"{pd.Timestamp(r.get('test_date')):%Y-%m-%d}", None),
+            ("Max new loan", "$0" if mx <= 0 else terms.money(mx), NO_DEBT if mx <= 0 else "", None),
             gap_cell,
             ("Binding test", "n/a", NO_DEBT, None) if r.get("binding") == engine.NO_DEBT else ("Binding test", r.get("binding"), "", None),
             ("Break-even all-in rate", "n/a" if be.startswith("n/a") else be, be.removeprefix("n/a: ") if be.startswith("n/a") else "", None)]

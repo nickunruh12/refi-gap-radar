@@ -1,5 +1,6 @@
 """Screen 5: backtest of the December 2023 flags against what happened through November 2026 (fix 15)."""
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 import ui
 
@@ -38,8 +39,10 @@ ui.dataframe(table(tested), hide_index=True, width="stretch")
 
 st.subheader("Became distressed, by December 2023 refi gap (projected NOI)")
 order = ["no gap", "0-10%", "10-25%", "over 25%"]
-t = obs.groupby("band_proj").bad.mean().reindex(order).mul(100).rename("Became distressed (%)")
-st.bar_chart(t, x_label="Refi gap as % of balloon, December 2023", y_label="Became distressed (%)", color="#1F3A5F")
+t = obs.groupby("band_proj").bad.mean().reindex(order).mul(100).rename("rate").rename_axis("band").reset_index()
+fig = px.bar(t, x="band", y="rate", category_orders={"band": order}, color_discrete_sequence=["#1F3A5F"],
+             labels={"band": "Refi gap as % of balloon, December 2023", "rate": "Became distressed (%)"})
+st.plotly_chart(fig, width="stretch")
 
 st.markdown(f"**Became distressed:** {terms.GLOSSARY['Became distressed']}")
 ro = backtest_metrics(obs, "f_rollover", "")

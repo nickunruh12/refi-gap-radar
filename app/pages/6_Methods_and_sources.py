@@ -48,7 +48,7 @@ st.markdown(f"""
 
 **LTV cross-check.** The calibrated maximum LTV is used. CBRE's Q3 2026 commercial LTV is shown as a cross-check only, and CBRE's two publications disagree: the press release (2026-11-09) says 64.3%, the Q3 capital markets report (2026-11-05) says 59.3%. Either way it is an average LTV of loans CBRE closed, while the calibrated figure is a maximum (90th percentile), so ours should sit above both.
 
-**CMBS market view.** Market list = metros with {ui.MARKET_MIN}+ ranked loans; loans with no metro (no zip, or a multi-property portfolio) appear only under All markets. Heatmap: boxes with fewer than 5 loans are blank, 5-9 loans are marked n<10, and loans with balloons above ${cut / 1e6:,.0f}M (the 99th percentile of ranked loans) are left out of the heatmap only.
+**CMBS market view.** Market list = metros with {ui.MARKET_MIN}+ ranked loans; loans with no metro (no zip, or a multi-property portfolio) appear only under All markets. Heatmap: boxes with fewer than 5 loans are blank, 5-9 loans are marked n<10, and every loan is included, but a loan with a balloon above {ui.m(cut, 0)} (the 99th percentile of ranked loans) counts as {ui.m(cut, 0)} inside the box math, its gap scaled by the same factor, so one loan can't set a box's color.
 
 **Tenant rollover (tested, then removed).** A top-3 tenant lease expiring in the 24 months before the test date was tested as a flag. It did not predict distress: {ro['hit_rate']:.1%} of flagged loans became distressed vs {ro['base_rate_unflagged']:.1%} of the rest (all loans with a known outcome), and {rt['hit_rate']:.1%} vs {rt['base_rate_unflagged']:.1%} where the test date has passed. The filings also can't show renewals, so it was removed. Loan detail still lists the top 3 tenants.
 """)

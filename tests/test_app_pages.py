@@ -104,7 +104,7 @@ def test_private_sizing_mode_kenilworth():
                   "Units / rooms": "6", "All-in rate (%)": "6.5"})
     assert at.header[0].value == "Sizing mode"
     assert any("no refi gap to test" in str(m.value) for m in at.markdown)
-    assert _metric(at, "Max loan today") == "$0.66M" and _metric(at, "Binding test (today)") == "DSCR"
+    assert _metric(at, "Max loan today") == "$658K" and _metric(at, "Binding test (today)") == "DSCR"
     assert _metric(at, "Lender tier (today)") == "Community bank"
 
 

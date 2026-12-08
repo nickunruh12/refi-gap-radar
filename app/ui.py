@@ -129,7 +129,7 @@ def footer():
 
 
 def m(x, d=1):
-    return "not found" if pd.isna(x) else f"${x / 1e6:,.{d}f}M"
+    return terms.money(x, d)
 
 
 def p(x, d=1):
