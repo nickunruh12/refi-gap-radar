@@ -80,3 +80,19 @@ def test_real_companion_or_amortizing_kept():
     assert (_pp_group(200e6).whole_bal == 200e6).all()                 # 10% above the pieces: possible non-public note, kept
     assert (_pp_group(183_130_867.85, io_full=False).whole_bal == 183_130_867.85).all()  # amortizing: rule not applied
     assert _pp_group(183_130_867.85, io_full=[True, False, True]).whole_bal.nunique() == 1  # pieces disagree: one view
+
+
+def test_exclusions_1207():
+    """Fix 26: defeased-named collateral and $0 balloons are excluded, never ranked; no piece sits in two loans."""
+    from rgr import normalize as nz
+    for label in ("latest", "2023"):
+        loans = pd.read_parquet(f"data/processed/loans_{label}.parquet")
+        ranked = loans[loans.bucket.isin(["ranked", "distressed"])]
+        assert not nz.is_defeased_name(ranked).any()
+        assert not (ranked.balloon.fillna(1) < 0.5).any()
+        assert loans.bucket_reason.eq("defeased (collateral renamed 'Defeased' by servicer)").sum() > 0
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    pieces = r[r.bucket != "excluded"].pieces.str.split("; ").explode().str.replace(r" \(.*\)$", "", regex=True)
+    assert not pieces.duplicated().any()
+    moffett = r[r.loan_id == "DBGS-2018-C1-Mortgage-Trust-1A"].iloc[0]
+    assert moffett["name"].startswith("MOFFETT TOWERS") and moffett.state == "CA"

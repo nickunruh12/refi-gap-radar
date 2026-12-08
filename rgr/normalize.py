@@ -267,6 +267,15 @@ def reconcile_groups(d):
     return d
 
 
+IDENTITY_COLS = ["name", "address", "city", "state", "zip", "county", "year_built"]
+
+
+def is_defeased_name(d):
+    """Servicers rename fully defeased collateral 'Defeased' (Treasury collateral pays the loan; nothing to refinance)."""
+    up = lambda c: d[c].fillna("").astype(str).str.strip().str.upper()
+    return up("name").eq("DEFEASED") | up("address").eq("DEFEASED")
+
+
 def collapse(d):
     """One row per loan. Keep the piece with the largest balance as the representative row; list all deals and pieces."""
     pieces = (d.deal + " #" + d.asset + " (" + d.structure + ", $" + (d.bal / 1e6).round(1).astype(str) + "M)")
@@ -277,6 +286,12 @@ def collapse(d):
     rep = d.assign(_has_noi=d.noi_ann.notna() | d.noi_sec.notna()).sort_values(["_has_noi", "bal"], ascending=False)
     rep = rep.drop_duplicates("group").drop(columns="_has_noi").copy()
     rep["balance_public"] = rep.public_piece_sum
+    # A companion note (asset 1A, 4A) can be the largest piece but carry no property fields; take them from a sibling piece
+    rep["nprops"] = rep.group.map(d.groupby("group").nprops.max())
+    rep["state"] = rep.state.mask(rep.state.eq("NA"))  # filers write "NA" (not available) on companion notes
+    src = d[~is_defeased_name(d)].assign(state=d.state.mask(d.state.eq("NA")))
+    for c in IDENTITY_COLS:
+        rep[c] = rep[c].fillna(rep.group.map(src.dropna(subset=[c]).drop_duplicates("group").set_index("group")[c]))
     return rep
 
 
@@ -293,8 +308,9 @@ def balloon(d):
 def scope(d, asof):
     """Exclusions and buckets. Returns the frame with `bucket` and `bucket_reason`."""
     ptype = d.ptype
-    excl = np.select([d.defeased.eq("X"), ptype.eq("SE"), ptype.eq("CH")],
-                     ["full defeasance (X)", "defeased Treasury collateral (SE)", "co-op (CH)"], "")
+    excl = np.select([d.defeased.eq("X"), ptype.eq("SE"), ptype.eq("CH"), is_defeased_name(d), d.balloon.fillna(1) < 0.5],
+                     ["full defeasance (X)", "defeased Treasury collateral (SE)", "co-op (CH)",
+                      "defeased (collateral renamed 'Defeased' by servicer)", "fully amortizes by the test date"], "")
     ss_open = d.ss_transfer.notna() & (d.ss_return.isna() | (d.ss_return < d.ss_transfer))
     matured = d.months_to_test < 0
     reasons = []

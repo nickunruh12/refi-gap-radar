@@ -27,7 +27,7 @@ def test_amf_portfolio_blank_city_state():
     at.switch_page("pages/1_Screen.py").run()
     df = at.dataframe[0].value
     row = df[df.Property.str.contains("AMF Portfolio", na=False)]
-    assert len(row) == 1 and row.City.iloc[0] == "" and row.State.iloc[0] == ""
+    assert len(row) == 1 and row.City.iloc[0] == "Multiple" and row.State.iloc[0] == "Multiple"  # multi-state portfolio (fix 26)
     import sys
     sys.path.insert(0, "../app")
     import ui
@@ -39,7 +39,7 @@ def test_csv_and_detail_line_blank():
     r = pd.read_parquet("data/processed/results_latest.parquet")
     amf = r[r.name.str.contains("AMF Portfolio", na=False)]
     csv = pd.read_csv(io.BytesIO(export.to_csv(amf)), dtype=str, keep_default_na=False)
-    assert csv.city.iloc[0] == "" and csv.state.iloc[0] == ""
+    assert csv.city.iloc[0] == "Multiple" and csv.state.iloc[0] == "Multiple"
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     at.session_state["loan_id"] = amf.loan_id.iloc[0]
     at.switch_page("pages/2_Loan_detail.py").run()

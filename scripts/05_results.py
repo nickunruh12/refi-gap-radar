@@ -43,6 +43,9 @@ def main(label, asof, backtest=False):
     out = pd.concat([scope[KEEP], res.drop(columns="loan_id"), fl.drop(columns="loan_id"), proj], axis=1)
     rest = loans[loans.bucket == "insufficient data"].reindex(columns=KEEP)
     out = pd.concat([out, rest], ignore_index=True)
+    multi = (out.nprops > 1) & out.state.isna()  # portfolio across states: display label only, after all math (fix 26)
+    out.loc[multi, "state"] = "Multiple"
+    out.loc[multi & out.city.isna(), "city"] = "Multiple"
     out.to_parquet(ROOT / f"data/processed/results_{label}.parquet", index=False)
     r = out[out.bucket == "ranked"]
     for sfx in ("", "_proj"):

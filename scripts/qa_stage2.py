@@ -144,8 +144,6 @@ def hand(r, asof="2026-12-01"):
 def main():
     flags = calibration_md()
     res = pd.read_parquet(ROOT / "data/processed/results_latest.parquet")
-    loans = pd.read_parquet(ROOT / "data/processed/loans_latest.parquet")[["loan_id", "payments_made"]]
-    res = res.merge(loans, on="loan_id")
     r = res[(res.bucket == "ranked") & res.name.notna() & (res.n_rows == 1) & (res.ann_factor == 1) & res.noi_source.str.startswith("reported")]
     picks = [
         r[(r.ptype == "OF") & r.io_full & (r.gap > 0)].sort_values("whole_bal").iloc[len(r[(r.ptype == "OF") & r.io_full & (r.gap > 0)]) // 2],

@@ -4,7 +4,7 @@ Flags computed with data known on 2023-12-29: Dec 2023 filings, the 2023-12-29 T
 
 Outcome (bad) = after 2023-12-29: special servicing transfer, 60+ days delinquent or non-performing matured (status 2/3/5), matured or past ARD and still outstanding (including loans paid off more than 31 days after the test date), modification or extension, or left the pool by disposition / liquidation / DPO (codes 3/6/7). Codes from the SEC EDGAR ABS XML Technical Specification v1.4 (eis_ABS_CMBSAssetData.xsd).
 
-Loans: 6,856 ranked in Dec 2023; outcomes: {'performing': 6064, 'bad': 426, 'clean': 321, 'unobserved': 45}. Unobserved loans are excluded from the rates below. Overall bad rate 6.3% of 6,811 observed loans.
+Loans: 6,608 ranked in Dec 2023; outcomes: {'performing': 5864, 'bad': 426, 'clean': 274, 'unobserved': 44}. Unobserved loans are excluded from the rates below. Overall bad rate 6.5% of 6,564 observed loans.
 
 Rollover is not a headline flag (it did not beat the unflagged base rate in the first run); its numbers are under Context.
 
@@ -12,23 +12,23 @@ Rollover is not a headline flag (it did not beat the unflagged base rate in the 
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Hidden stress            |       260 |     59 | 22.7%      | 5.6%                  | 4.05x  | 13.8%    |
-| Refi gap (projected NOI) |      2282 |    230 | 10.1%      | 4.3%                  | 2.33x  | 54.0%    |
-| Refi gap (flat NOI)      |      2764 |    248 | 9.0%       | 4.4%                  | 2.04x  | 58.2%    |
-| Stale value              |      1787 |    185 | 10.4%      | 4.8%                  | 2.16x  | 43.4%    |
-| NOI at risk              |      2254 |    185 | 8.2%       | 5.3%                  | 1.55x  | 43.4%    |
+| Hidden stress            |       255 |     59 | 23.1%      | 5.8%                  | 3.98x  | 13.8%    |
+| Refi gap (projected NOI) |      2237 |    230 | 10.3%      | 4.5%                  | 2.27x  | 54.0%    |
+| Refi gap (flat NOI)      |      2712 |    248 | 9.1%       | 4.6%                  | 1.98x  | 58.2%    |
+| Stale value              |      1758 |    185 | 10.5%      | 5.0%                  | 2.1x   | 43.4%    |
+| NOI at risk              |      2252 |    185 | 8.2%       | 5.6%                  | 1.47x  | 43.4%    |
 
-## Loans whose test date has already passed (on or before Nov 2026): 307 loans, bad rate 34.5%
+## Loans whose test date has already passed (on or before Nov 2026): 269 loans, bad rate 39.4%
 
-These are the loans for which the refinance test has actually happened. The first run left 185 of them unobserved. Most were a reading error: the latest filing still lists them with a payoff code but a blank balance, and the old rule treated a blank balance as missing before checking the code (fixed). Every one of the 185 was also checked in its deal's own ABS-EE filings for the last month it appears and the month after (outputs/qa/maturity_resolution.csv, one accession per loan: paid off 173, still unknown 9, matured unpaid, then left 2, loss or liquidation 1); the two sources agree, and 4 loans could only be settled from that check. 18 loans paid off more than 31 days after their test date and count as bad (matured unpaid until the payoff); counted clean instead, refi-gap lift would be 2.01x.
+These are the loans for which the refinance test has actually happened. The first run left 185 of them unobserved. Most were a reading error: the latest filing still lists them with a payoff code but a blank balance, and the old rule treated a blank balance as missing before checking the code (fixed). Every one of the 185 was also checked in its deal's own ABS-EE filings for the last month it appears and the month after (outputs/qa/maturity_resolution.csv, one accession per loan: paid off 173, still unknown 9, matured unpaid, then left 2, loss or liquidation 1); the two sources agree, and 4 loans could only be settled from that check. 18 loans paid off more than 31 days after their test date and count as bad (matured unpaid until the payoff); counted clean instead, refi-gap lift would be 1.72x.
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Hidden stress            |        10 |      7 | 70.0%      | 33.3%                 | 2.1x   | 6.6%     |
-| Refi gap (projected NOI) |        94 |     47 | 50.0%      | 27.7%                 | 1.81x  | 44.3%    |
-| Refi gap (flat NOI)      |       102 |     49 | 48.0%      | 27.8%                 | 1.73x  | 46.2%    |
-| Stale value              |        77 |     37 | 48.1%      | 30.0%                 | 1.6x   | 34.9%    |
-| NOI at risk              |        85 |     39 | 45.9%      | 30.2%                 | 1.52x  | 36.8%    |
+| Hidden stress            |        10 |      7 | 70.0%      | 38.2%                 | 1.83x  | 6.6%     |
+| Refi gap (projected NOI) |        91 |     47 | 51.6%      | 33.1%                 | 1.56x  | 44.3%    |
+| Refi gap (flat NOI)      |        99 |     49 | 49.5%      | 33.5%                 | 1.48x  | 46.2%    |
+| Stale value              |        74 |     37 | 50.0%      | 35.4%                 | 1.41x  | 34.9%    |
+| NOI at risk              |        85 |     39 | 45.9%      | 36.4%                 | 1.26x  | 36.8%    |
 
 7 loans whose test date passed are still unknown after the EDGAR check. Bounds with all of them bad / all clean:
 
@@ -36,21 +36,21 @@ All unknown bad:
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Hidden stress            |        10 |      7 | 70.0%      | 34.9%                 | 2.01x  | 6.2%     |
-| Refi gap (projected NOI) |        96 |     49 | 51.0%      | 29.4%                 | 1.74x  | 43.4%    |
-| Refi gap (flat NOI)      |       106 |     53 | 50.0%      | 28.8%                 | 1.73x  | 46.9%    |
-| Stale value              |        79 |     39 | 49.4%      | 31.5%                 | 1.57x  | 34.5%    |
-| NOI at risk              |        87 |     41 | 47.1%      | 31.7%                 | 1.49x  | 36.3%    |
+| Hidden stress            |        10 |      7 | 70.0%      | 39.8%                 | 1.76x  | 6.2%     |
+| Refi gap (projected NOI) |        93 |     49 | 52.7%      | 35.0%                 | 1.51x  | 43.4%    |
+| Refi gap (flat NOI)      |       103 |     53 | 51.5%      | 34.7%                 | 1.48x  | 46.9%    |
+| Stale value              |        76 |     39 | 51.3%      | 37.0%                 | 1.39x  | 34.5%    |
+| NOI at risk              |        87 |     41 | 47.1%      | 38.1%                 | 1.24x  | 36.3%    |
 
 All unknown clean:
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Hidden stress            |        10 |      7 | 70.0%      | 32.6%                 | 2.15x  | 6.6%     |
-| Refi gap (projected NOI) |        96 |     47 | 49.0%      | 27.1%                 | 1.81x  | 44.3%    |
-| Refi gap (flat NOI)      |       106 |     49 | 46.2%      | 27.4%                 | 1.69x  | 46.2%    |
-| Stale value              |        79 |     37 | 46.8%      | 29.4%                 | 1.6x   | 34.9%    |
-| NOI at risk              |        87 |     39 | 44.8%      | 29.5%                 | 1.52x  | 36.8%    |
+| Hidden stress            |        10 |      7 | 70.0%      | 37.2%                 | 1.88x  | 6.6%     |
+| Refi gap (projected NOI) |        93 |     47 | 50.5%      | 32.2%                 | 1.57x  | 44.3%    |
+| Refi gap (flat NOI)      |       103 |     49 | 47.6%      | 32.9%                 | 1.44x  | 46.2%    |
+| Stale value              |        76 |     37 | 48.7%      | 34.5%                 | 1.41x  | 34.9%    |
+| NOI at risk              |        87 |     39 | 44.8%      | 35.4%                 | 1.26x  | 36.8%    |
 
 ## Bad rate by refi-gap band (Dec 2023 base case, flat NOI; projected bands are in the NOI basis section)
 
@@ -58,19 +58,19 @@ All observed:
 
 | band     |   loans | bad_rate   |
 |:---------|--------:|:-----------|
-| no gap   |    4041 | 4.4%       |
-| 0-10%    |     955 | 6.4%       |
-| 10-25%   |    1046 | 6.5%       |
-| over 25% |     763 | 15.6%      |
+| no gap   |    3851 | 4.6%       |
+| 0-10%    |     931 | 6.6%       |
+| 10-25%   |    1026 | 6.6%       |
+| over 25% |     755 | 15.8%      |
 
 Test date passed:
 
 | band     |   loans | bad_rate   |
 |:---------|--------:|:-----------|
-| no gap   |     205 | 27.8%      |
-| 0-10%    |      32 | 50.0%      |
-| 10-25%   |      39 | 33.3%      |
-| over 25% |      31 | 64.5%      |
+| no gap   |     170 | 33.5%      |
+| 0-10%    |      31 | 51.6%      |
+| 10-25%   |      38 | 34.2%      |
+| over 25% |      30 | 66.7%      |
 
 ## Refi gap on each NOI basis: flat vs projected
 
@@ -80,74 +80,74 @@ All observed loans:
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Refi gap (flat NOI)      |      2764 |    248 | 9.0%       | 4.4%                  | 2.04x  | 58.2%    |
-| Refi gap (projected NOI) |      2282 |    230 | 10.1%      | 4.3%                  | 2.33x  | 54.0%    |
+| Refi gap (flat NOI)      |      2712 |    248 | 9.1%       | 4.6%                  | 1.98x  | 58.2%    |
+| Refi gap (projected NOI) |      2237 |    230 | 10.3%      | 4.5%                  | 2.27x  | 54.0%    |
 
 |                          |   flagged, went bad |   flagged, did not |   not flagged, went bad |   not flagged, did not |
 |:-------------------------|--------------------:|-------------------:|------------------------:|-----------------------:|
-| Refi gap (flat NOI)      |                 248 |               2516 |                     178 |                   3869 |
-| Refi gap (projected NOI) |                 230 |               2052 |                     196 |                   4333 |
+| Refi gap (flat NOI)      |                 248 |               2464 |                     178 |                   3674 |
+| Refi gap (projected NOI) |                 230 |               2007 |                     196 |                   4131 |
 
-Maturity test (test date passed by Nov 2026, 307 loans):
+Maturity test (test date passed by Nov 2026, 269 loans):
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Refi gap (flat NOI)      |       102 |     49 | 48.0%      | 27.8%                 | 1.73x  | 46.2%    |
-| Refi gap (projected NOI) |        94 |     47 | 50.0%      | 27.7%                 | 1.81x  | 44.3%    |
+| Refi gap (flat NOI)      |        99 |     49 | 49.5%      | 33.5%                 | 1.48x  | 46.2%    |
+| Refi gap (projected NOI) |        91 |     47 | 51.6%      | 33.1%                 | 1.56x  | 44.3%    |
 
 |                          |   flagged, went bad |   flagged, did not |   not flagged, went bad |   not flagged, did not |
 |:-------------------------|--------------------:|-------------------:|------------------------:|-----------------------:|
-| Refi gap (flat NOI)      |                  49 |                 53 |                      57 |                    148 |
-| Refi gap (projected NOI) |                  47 |                 47 |                      59 |                    154 |
+| Refi gap (flat NOI)      |                  49 |                 50 |                      57 |                    113 |
+| Refi gap (projected NOI) |                  47 |                 44 |                      59 |                    119 |
 
 Where the bases disagree (bad rate by cell). All observed:
 
 |                |   loans | bad_rate   |
 |:---------------|--------:|:-----------|
-| both bases     |    2179 | 10.2%      |
-| flat only      |     585 | 4.3%       |
-| projected only |     103 | 6.8%       |
-| neither        |    3944 | 4.3%       |
+| both bases     |    2138 | 10.4%      |
+| flat only      |     574 | 4.4%       |
+| projected only |      99 | 7.1%       |
+| neither        |    3753 | 4.6%       |
 
 Test date passed:
 
 |                |   loans | bad_rate   |
 |:---------------|--------:|:-----------|
-| both bases     |      94 | 50.0%      |
+| both bases     |      91 | 51.6%      |
 | flat only      |       8 | 25.0%      |
 | projected only |     nan | nan        |
-| neither        |     205 | 27.8%      |
+| neither        |     170 | 33.5%      |
 
-Bounds for the 7 unknown loans (test date passed): Refi gap (flat NOI) lift 1.69x-1.73x; Refi gap (projected NOI) lift 1.74x-1.81x.
+Bounds for the 7 unknown loans (test date passed): Refi gap (flat NOI) lift 1.44x-1.48x; Refi gap (projected NOI) lift 1.51x-1.57x.
 
-Late-payoff sensitivity (payoffs more than 31 days after the test date counted clean), refi-gap lift on matured loans: Refi gap (flat NOI) 2.01x, Refi gap (projected NOI) 2.07x.
+Late-payoff sensitivity (payoffs more than 31 days after the test date counted clean), refi-gap lift on matured loans: Refi gap (flat NOI) 1.72x, Refi gap (projected NOI) 1.79x.
 
 Bad rate by projected-basis band (all observed):
 
 | band_proj   |   loans | bad_rate   |
 |:------------|--------:|:-----------|
-| no gap      |    4523 | 4.3%       |
-| 0-10%       |     725 | 6.3%       |
-| 10-25%      |     844 | 8.4%       |
-| over 25%    |     713 | 15.8%      |
+| no gap      |    4326 | 4.5%       |
+| 0-10%       |     702 | 6.6%       |
+| 10-25%      |     829 | 8.6%       |
+| over 25%    |     706 | 16.0%      |
 
 Bad rate by projected-basis band (test date passed):
 
 | band_proj   |   loans | bad_rate   |
 |:------------|--------:|:-----------|
-| no gap      |     213 | 27.7%      |
-| 0-10%       |      25 | 56.0%      |
-| 10-25%      |      40 | 35.0%      |
+| no gap      |     178 | 33.1%      |
+| 0-10%       |      24 | 58.3%      |
+| 10-25%      |      38 | 36.8%      |
 | over 25%    |      29 | 65.5%      |
 
-Which basis predicted better: all observed loans, lift Refi gap (projected NOI) (2.33x vs 2.04x); share of bad loans caught Refi gap (flat NOI) (58.2% vs 54.0%). Maturity test, lift Refi gap (projected NOI) (1.81x vs 1.73x); share of bad loans caught Refi gap (flat NOI) (46.2% vs 44.3%). On matured loans the two bases differ by 8 flagged and 2 bad loans out of 307: too few to call a winner there. Verdict (all observed loans): Projected predicted better. Loans only the flat basis flags went bad at 4.3% (585 loans) vs 4.3% for loans neither basis flags; loans only the projected basis flags went bad at 6.8% (103 loans).
+Which basis predicted better: all observed loans, lift Refi gap (projected NOI) (2.27x vs 1.98x); share of bad loans caught Refi gap (flat NOI) (58.2% vs 54.0%). Maturity test, lift Refi gap (projected NOI) (1.56x vs 1.48x); share of bad loans caught Refi gap (flat NOI) (46.2% vs 44.3%). On matured loans the two bases differ by 8 flagged and 2 bad loans out of 269: too few to call a winner there. Verdict (all observed loans): Projected predicted better. Loans only the flat basis flags went bad at 4.4% (574 loans) vs 4.6% for loans neither basis flags; loans only the projected basis flags went bad at 7.1% (99 loans).
 
 ## Context: rollover (not predictive in backtest)
 
 |                  | flag               |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-----------------|:-------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| all observed     | Rollover (context) |      1607 |    109 | 6.8%       | 6.1%                  | 1.11x  | 25.6%    |
-| test date passed | Rollover (context) |        67 |     21 | 31.3%      | 35.4%                 | 0.88x  | 19.8%    |
+| all observed     | Rollover (context) |      1606 |    109 | 6.8%       | 6.4%                  | 1.06x  | 25.6%    |
+| test date passed | Rollover (context) |        67 |     21 | 31.3%      | 42.1%                 | 0.74x  | 19.8%    |
 
 ## Definitions
 
@@ -156,7 +156,7 @@ Which basis predicted better: all observed loans, lift Refi gap (projected NOI) 
 
 ## Limits
 
-- Public asset-level data starts with deals issued from late 2016, so most Dec 2023 loans have 10-year maturities in 2027 or later: only 314 reached their test date by Nov 2026. The all-loan table therefore mostly measures early distress, not the refinance itself.
+- Public asset-level data starts with deals issued from late 2016, so most Dec 2023 loans have 10-year maturities in 2027 or later: only 276 reached their test date by Nov 2026. The all-loan table therefore mostly measures early distress, not the refinance itself.
 
 ## Flags that did not beat the unflagged base rate
 

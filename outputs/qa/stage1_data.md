@@ -15,7 +15,7 @@ Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-
 | Aventura Mall: one consistent whole-loan view | PASS | Aventura Mall: whole $880.0M, NOI $186.7M, 19 pieces in 13 deals, view from Benchmark 2018-B7 Mortgage Trust |
 | MGM Grand: one consistent whole-loan view | PASS | MGM Grand: whole $2,842.3M, NOI $557.0M, 16 pieces in 15 deals, view from BBCMS Mortgage Trust 2021-C10 |
 | WL reported vs payment-implied debt service, 5th-95th pct within 0.97-1.03 | PASS | 5th 0.9973, 95th 1.0090, median 1.0000, N 7,936 |
-| Blank property type < 3% of in-scope balance | PASS | 0.12% of in-scope whole-loan balance; sources: {'reported': 8799, 'backfilled from first filing (same deal, asset)': 360, 'backfilled from 2023 filing (same deal, asset)': 64, 'from another piece of the same pari passu loan': 16, 'missing': 1} |
+| Blank property type < 3% of in-scope balance | PASS | 0.09% of in-scope whole-loan balance; sources: {'reported': 8707, 'from another piece of the same pari passu loan': 14, 'backfilled from first filing (same deal, asset)': 4, 'missing': 1} |
 | Every in-scope loan has a test date | PASS | 0 missing |
 | Every in-scope loan has a balloon or a named reason | PASS | 0 missing |
 
@@ -23,14 +23,14 @@ Snapshot: latest Schedule AL EX-102 per CMBS filing, EDGAR 2026 Q3-Q4 index; as-
 
 | bucket            |   loans |   whole_bal_bn |   public_bal_bn |
 |:------------------|--------:|---------------:|----------------:|
-| distressed        |     831 |           34.8 |            27.1 |
-| excluded          |    3139 |           70.7 |            55.2 |
+| distressed        |     807 |           34.4 |            26.8 |
+| excluded          |    3653 |           77   |            61.4 |
 | insufficient data |      58 |            1.6 |             1.6 |
-| ranked            |    8351 |          259.9 |           200.8 |
+| ranked            |    7861 |          254   |           195   |
 
-Excluded by reason: {'full defeasance (X)': 1941, 'co-op (CH)': 794, 'defeased Treasury collateral (SE)': 404}
+Excluded by reason: {'full defeasance (X)': 1941, 'co-op (CH)': 794, "defeased (collateral renamed 'Defeased' by servicer)": 509, 'defeased Treasury collateral (SE)': 404, 'fully amortizes by the test date': 5}
 
-Ranked by type: {'RT': 2145, 'MF': 1458, 'OF': 1305, 'SS': 966, 'LO': 812, 'MU': 613, 'IN': 590, 'MH': 256, 'OT': 107, 'WH': 87, 'HC': 8, 'ZZ': 4}
+Ranked by type: {'RT': 2036, 'MF': 1379, 'OF': 1246, 'SS': 884, 'LO': 777, 'MU': 599, 'IN': 526, 'MH': 217, 'OT': 101, 'WH': 86, 'HC': 8, 'ZZ': 2}
 
 ## Explanations
 
@@ -75,4 +75,4 @@ Ranked by type: {'RT': 2145, 'MF': 1458, 'OF': 1305, 'SS': 966, 'LO': 812, 'MU':
 | JERSEY CITY|2019-10-25|2029-11-01|0.0462     | Benchmark 2019-B14 Mortgage Trust                    | 92-96 Highland Avenue                |      3.12227e+07 |    nan           |
 | JERSEY CITY|2019-10-25|2029-11-01|0.0462     | Benchmark 2019-B14 Mortgage Trust                    | 3143-3149 Kennedy Boulevard          |      3.0307e+07  |    nan           |
 
-Rate type (in scope): {'fixed': 9145, 'floating': 95}; ARD loans: 190; NOI source: {'reported': 7707, 'estimated': 1464, 'not found': 69}
+Rate type (in scope): {'fixed': 8631, 'floating': 95}; ARD loans: 189; NOI source: {'reported': 7702, 'estimated': 955, 'not found': 69}
