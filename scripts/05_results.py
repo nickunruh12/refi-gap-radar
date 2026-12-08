@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 from rgr import calibrate, flags, growth, refi
 
 KEEP = ["loan_id", "deal", "deals", "pieces", "pieces_orig", "whole_orig_amt", "asset", "structure", "name", "address", "city", "state", "zip", "county", "cbsa", "cbsa_title",
-        "ptype", "ptype_source", "nprops", "orig_date", "orig_amt", "orig_term", "io_term", "amort_term", "io_full", "amort_assumed",
+        "ptype", "ptype_source", "nprops", "orig_date", "orig_date_source", "orig_amt", "orig_term", "io_term", "amort_term", "io_full", "amort_assumed",
         "orig_rate", "rate", "rate_type", "act360", "bal", "balance_public", "whole_bal", "whole_bal_method", "n_rows", "n_deals",
         "test_date", "test_basis", "mat", "ard", "months_to_test", "report_end", "balloon", "balloon_public", "balloon_ratio",
         "noi_ann", "ncf_ann", "rev_ann", "noi_sec", "ncf_sec", "rev_sec", "val_sec", "val_sec_date", "fin_end", "fin_months",

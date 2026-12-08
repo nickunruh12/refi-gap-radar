@@ -214,9 +214,13 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Market view: NOI toggle moved to the sidebar; as-of date, NOI basis and scope in one line under the title, like Home.
 - 123 tests pass, ruff clean. Committed locally, not pushed.
 
+## Fix round 6 2026-12-08 (fixes 37, 38)
+- 37: Loan detail shows "Original balance, public pieces" and, when a companion note exists, "Original whole loan (estimated)" (111 River Street $77.5M / $153.8M). Engine unchanged.
+- 38: blank origination dates backfilled (sibling piece, another filing, maturity minus term; never after the first payment), `orig_date_source` column, "(estimated)" on Loan detail. 92 -> 0 missing; headline numbers and every gap unchanged; 6 heatmap cells gain loans; Dec 2023 refi gap (flat) lift 1.98x -> 2.0x. Details in outputs/qa/rerun_2026-12-07.md. 127 tests pass, ruff clean.
+
 ## Needs Nick
 - Presentation script docx: update 7,861 -> 7,856, 3,419 -> 3,416, 3,811 -> 3,808, hidden stress 382 -> 380 if quoted ($32.5bn / $32.9bn unchanged).
-- Push round 5 (round 4 already pushed): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
+- SSA Austin (BBCMS 2021-C10 #51): filed maturity 2034-06-06 contradicts first payment 2021-08-01 on a 120-month term; test date uses the filed maturity. Check the servicer report if it matters.\n- Push rounds 5 and 6 (round 4 already pushed): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
 - Kenilworth's sizing headline changed: $658K -> $673K by default, because the bank tier now defaults to a 5-year fixed per the brief. 10-year fixed gives $661K. Update the pitch script if it quotes $658K.
 - The live extraction on Kenilworth returned only the in-place NOI; the prompt now asks for every column, but re-run it with a key to confirm $81,217 appears.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.

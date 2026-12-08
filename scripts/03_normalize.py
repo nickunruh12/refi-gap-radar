@@ -91,10 +91,19 @@ def backfill_types(d, label, labels):
     return d
 
 
+def prior_orig_dates(labels):
+    """(cik, asset number) -> origination date reported in the other filings we hold (fix 38, step 2)."""
+    frames = [pd.read_parquet(INTERIM / f"{o}_loans.parquet", columns=["cik", "assetNumber", "originationDate"])
+              for o in labels if (INTERIM / f"{o}_loans.parquet").exists()]
+    o = pd.concat(frames).assign(originationDate=lambda x: pd.to_datetime(x.originationDate, errors="coerce")).dropna()
+    return o.drop_duplicates(["cik", "assetNumber"]).set_index(["cik", "assetNumber"]).originationDate
+
+
 def main(label, asof, backfill_labels):
     L = fold_subrows(pd.read_parquet(INTERIM / f"{label}_loans.parquet"))
     d = nz.map_fields(L)
     d = d[(d.bal > 0) & d.mat.notna()].copy()
+    d = nz.backfill_orig_date(d, prior_orig_dates([*backfill_labels, "first"]))
     d = nz.payment_terms(d)
     d = nz.annualize(d)
     d = nz.test_dates(d)

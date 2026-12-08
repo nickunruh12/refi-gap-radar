@@ -49,7 +49,8 @@ panel = [
     ("Coupon", ui.p(x.rate, 3), "currentInterestRatePercentage"),
     ("Rate type", x.rate_type, "rate-reset fields / ARM margin (every filer reports rate type code 1)"),
     ("Accrual basis", "Actual/360" if x.act360 else "not Actual/360", "interestAccrualMethodCode (3 = Actual/360)"),
-    ("Origination date", d8(x.orig_date), "originationDate"),
+    ("Origination date", d8(x.orig_date) + (" (estimated)" if str(x.get("orig_date_source", "reported")).startswith("estimated") else ""),
+     "originationDate" if x.get("orig_date_source", "reported") == "reported" else f"originationDate blank in the filing; {x.orig_date_source}"),
     ("Maturity date", d8(x.mat), "maturityDate"),
     ("Anticipated repayment date", d8(x.ard), "hyperAmortizingDate"),
     ("Test date", f"{d8(x.test_date)} ({export.basis_text(x.test_basis)})", "Anticipated repayment date if any, else maturity (later post-modification maturity if moved)"),
@@ -58,8 +59,11 @@ panel = [
     ("IO months remaining", io_now, f"as of the {d8(x.report_end)} report"),
     ("Amortization term", "none (interest-only)" if pd.isna(x.amort_term) or x.amort_term == 0
      else f"{x.amort_term:.0f} months ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
-    ("Original whole-loan balance", ui.m(x.whole_orig_amt) + (" (public pieces only)" if companion > 0 else ""),
+    ("Original balance, public pieces" if companion > 0 else "Original whole-loan balance", ui.m(x.whole_orig_amt),
      f"originalLoanAmount summed over the {x.n_rows:.0f} public pieces" if x.n_rows > 1 else "originalLoanAmount"),
+    *([("Original whole loan (estimated)", ui.m(x.whole_orig_amt * x.whole_bal / x.balance_public),
+        "estimated: public original x (current whole loan / current public pieces)")]
+      if companion > 0 and pd.notna(x.whole_orig_amt) else []),
     ("Current whole-loan balance", ui.m(x.whole_bal), x.whole_bal_method or ""),
     *([("Companion note not in a public deal", ui.m(companion), "whole loan above the sum of the public pieces' current balances")]
       if companion > 0 else []),

@@ -13,8 +13,8 @@ Rollover is not a headline flag (it did not beat the unflagged base rate in the 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
 | Hidden stress            |       252 |     59 | 23.4%      | 5.8%                  | 4.02x  | 13.8%    |
-| Refi gap (projected NOI) |      2234 |    230 | 10.3%      | 4.5%                  | 2.27x  | 54.0%    |
-| Refi gap (flat NOI)      |      2709 |    248 | 9.2%       | 4.6%                  | 1.98x  | 58.2%    |
+| Refi gap (projected NOI) |      2238 |    230 | 10.3%      | 4.5%                  | 2.27x  | 54.0%    |
+| Refi gap (flat NOI)      |      2712 |    249 | 9.2%       | 4.6%                  | 2.0x   | 58.5%    |
 | Stale value              |      1755 |    185 | 10.5%      | 5.0%                  | 2.1x   | 43.4%    |
 | NOI at risk              |      2252 |    185 | 8.2%       | 5.6%                  | 1.47x  | 43.4%    |
 
@@ -58,10 +58,10 @@ All observed:
 
 | band     |   loans | bad_rate   |
 |:---------|--------:|:-----------|
-| no gap   |    3851 | 4.6%       |
-| 0-10%    |     931 | 6.6%       |
-| 10-25%   |    1026 | 6.6%       |
-| over 25% |     752 | 15.8%      |
+| no gap   |    3849 | 4.6%       |
+| 0-10%    |     930 | 6.7%       |
+| 10-25%   |    1027 | 6.5%       |
+| over 25% |     755 | 15.9%      |
 
 Test date passed:
 
@@ -80,13 +80,13 @@ All observed loans:
 
 | flag                     |   flagged |   hits | hit_rate   | base_rate_unflagged   | lift   | recall   |
 |:-------------------------|----------:|-------:|:-----------|:----------------------|:-------|:---------|
-| Refi gap (flat NOI)      |      2709 |    248 | 9.2%       | 4.6%                  | 1.98x  | 58.2%    |
-| Refi gap (projected NOI) |      2234 |    230 | 10.3%      | 4.5%                  | 2.27x  | 54.0%    |
+| Refi gap (flat NOI)      |      2712 |    249 | 9.2%       | 4.6%                  | 2.0x   | 58.5%    |
+| Refi gap (projected NOI) |      2238 |    230 | 10.3%      | 4.5%                  | 2.27x  | 54.0%    |
 
 |                          |   flagged, went bad |   flagged, did not |   not flagged, went bad |   not flagged, did not |
 |:-------------------------|--------------------:|-------------------:|------------------------:|-----------------------:|
-| Refi gap (flat NOI)      |                 248 |               2461 |                     178 |                   3674 |
-| Refi gap (projected NOI) |                 230 |               2004 |                     196 |                   4131 |
+| Refi gap (flat NOI)      |                 249 |               2463 |                     177 |                   3672 |
+| Refi gap (projected NOI) |                 230 |               2008 |                     196 |                   4127 |
 
 Maturity test (test date passed by Nov 2026, 269 loans):
 
@@ -104,10 +104,10 @@ Where the bases disagree (bad rate by cell). All observed:
 
 |                |   loans | bad_rate   |
 |:---------------|--------:|:-----------|
-| both bases     |    2135 | 10.4%      |
-| flat only      |     574 | 4.4%       |
-| projected only |      99 | 7.1%       |
-| neither        |    3753 | 4.6%       |
+| both bases     |    2138 | 10.4%      |
+| flat only      |     574 | 4.5%       |
+| projected only |     100 | 7.0%       |
+| neither        |    3749 | 4.5%       |
 
 Test date passed:
 
@@ -126,9 +126,9 @@ Bad rate by projected-basis band (all observed):
 
 | band_proj   |   loans | bad_rate   |
 |:------------|--------:|:-----------|
-| no gap      |    4326 | 4.5%       |
-| 0-10%       |     702 | 6.6%       |
-| 10-25%      |     829 | 8.6%       |
+| no gap      |    4323 | 4.5%       |
+| 0-10%       |     707 | 6.5%       |
+| 10-25%      |     828 | 8.6%       |
 | over 25%    |     703 | 16.1%      |
 
 Bad rate by projected-basis band (test date passed):
@@ -140,7 +140,7 @@ Bad rate by projected-basis band (test date passed):
 | 10-25%      |      38 | 36.8%      |
 | over 25%    |      29 | 65.5%      |
 
-Which basis predicted better: all observed loans, lift Refi gap (projected NOI) (2.27x vs 1.98x); share of bad loans caught Refi gap (flat NOI) (58.2% vs 54.0%). Maturity test, lift Refi gap (projected NOI) (1.56x vs 1.48x); share of bad loans caught Refi gap (flat NOI) (46.2% vs 44.3%). On matured loans the two bases differ by 8 flagged and 2 bad loans out of 269: too few to call a winner there. Verdict (all observed loans): Projected predicted better. Loans only the flat basis flags went bad at 4.4% (574 loans) vs 4.6% for loans neither basis flags; loans only the projected basis flags went bad at 7.1% (99 loans).
+Which basis predicted better: all observed loans, lift Refi gap (projected NOI) (2.27x vs 2.00x); share of bad loans caught Refi gap (flat NOI) (58.5% vs 54.0%). Maturity test, lift Refi gap (projected NOI) (1.56x vs 1.48x); share of bad loans caught Refi gap (flat NOI) (46.2% vs 44.3%). On matured loans the two bases differ by 8 flagged and 2 bad loans out of 269: too few to call a winner there. Verdict (all observed loans): Projected predicted better. Loans only the flat basis flags went bad at 4.5% (574 loans) vs 4.5% for loans neither basis flags; loans only the projected basis flags went bad at 7.0% (100 loans).
 
 ## Context: rollover (not predictive in backtest)
 

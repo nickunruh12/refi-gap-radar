@@ -111,6 +111,37 @@ def map_fields(L):
     return d
 
 
+def backfill_orig_date(d, prior=None):
+    """Fill a blank originationDate (fix 38; BMO 2022-C1, BBCMS 2021-C10 and BMO 2023-5C1 never report it), in order:
+    1. another piece of the same loan: same normalized name | maturity month | original rate, or a companion note in the
+       same deal (asset 8A joins asset 8);
+    2. another filing for the same loan (the prior one when run on today's data): `prior` maps (cik, asset number) -> origination date from other filings;
+    3. maturity minus the original term in months.
+    Runs before payment terms and the pari passu keys, so the filled date feeds both. Adds `orig_date_source`."""
+    d = d.copy()
+    d["orig_date_source"] = np.where(d.orig_date.notna(), "reported", "")
+    sib_keys = [norm_name(d.name).where(lambda s: s.str.len() >= 4) + "|" + d.mat.dt.strftime("%Y-%m") + "|" + d.orig_rate.round(5).astype(str),
+                d.deal + "|" + d.asset.str.extract(r"^(\d+)")[0]]
+    for key in sib_keys:
+        hit = d.orig_date.groupby(key).transform("first")
+        fill = d.orig_date.isna() & hit.notna()
+        d.loc[fill, "orig_date"] = hit[fill]; d.loc[fill, "orig_date_source"] = "estimated: from another piece of the same loan"
+    if prior is not None and len(prior):
+        hit = pd.Series(pd.MultiIndex.from_arrays([d.cik, d.asset]).map(prior), index=d.index)
+        fill = d.orig_date.isna() & hit.notna()
+        d.loc[fill, "orig_date"] = hit[fill]; d.loc[fill, "orig_date_source"] = "estimated: from another filing for the same loan (same filer, asset number)"
+    fill = d.orig_date.isna() & d.mat.notna() & (d.orig_term > 0)
+    d.loc[fill, "orig_date"] = [m - pd.DateOffset(months=int(t)) for m, t in zip(d.mat[fill], d.orig_term[fill])]
+    d.loc[fill, "orig_date_source"] = "estimated: maturity minus original term"
+    # A loan is made before its first payment. Where the filed maturity contradicts the first payment date (SSA Austin:
+    # first payment 2021-08, maturity 2034-06 on a 120-month term), use first payment minus one month instead.
+    late = d.orig_date_source.str.startswith("estimated") & (d.orig_date >= d.first_pay)
+    d.loc[late, "orig_date"] = d.first_pay[late] - pd.DateOffset(months=1)
+    d.loc[late, "orig_date_source"] = "estimated: first payment date minus one month (filed maturity minus term falls after it)"
+    d["orig_date_source"] = d.orig_date_source.replace("", "not found")
+    return d
+
+
 def log_gap(x):
     return np.log(x).abs()
 

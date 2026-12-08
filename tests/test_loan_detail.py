@@ -86,9 +86,10 @@ def test_page_panel_line_and_growth_row():
     assert any("Existing loan" in str(s.value) for s in at.subheader)
     panel = next(d.value for d in at.dataframe if "Field" in d.value.columns)
     for f in ["Coupon", "Rate type", "Accrual basis", "Origination date", "Maturity date", "Original term", "IO period",
-              "IO months remaining", "Amortization term", "Original whole-loan balance", "Current whole-loan balance", "Payment status",
+              "IO months remaining", "Amortization term", "Current whole-loan balance", "Payment status",
               "DSCR when the loan was made", "NOI when the loan was made", "DSCR most recent", "NOI used", "NCF used"]:
         assert f in panel.Field.tolist(), f
+    assert {"Original whole-loan balance", "Original balance, public pieces"} & set(panel.Field)  # second name when a companion note exists (fix 37)
     pieces = next(d.value for d in at.dataframe if "Piece (deal #asset)" in d.value.columns)
     assert len(pieces) >= 1 and pieces["Piece current ($M)"].notna().all()
     before = _line(at)
@@ -121,3 +122,55 @@ def card(at, label):
         if hit:
             return hit.group(1)
     raise AssertionError(label)
+
+
+def _orig_row(**kw):
+    base = {"deal": "D1", "cik": 1, "asset": "10", "name": "111 River Street", "orig_rate": 0.0465, "orig_term": 60.0,
+            "mat": pd.Timestamp("2027-02-06"), "orig_date": pd.NaT, "first_pay": pd.NaT}
+    return {**base, **kw}
+
+
+def test_orig_date_backfill_order():
+    """Fix 38: sibling piece first, then another filing, then maturity minus term; each labeled estimated."""
+    from rgr import normalize as nz
+    d = pd.DataFrame([_orig_row(), _orig_row(deal="D2", cik=2, asset="3", orig_date=pd.Timestamp("2022-01-20")),
+                      _orig_row(name="Other Plaza", asset="11", cik=1), _orig_row(name="Third Tower", asset="12")])
+    prior = pd.Series([pd.Timestamp("2021-05-01")], index=pd.MultiIndex.from_tuples([(1, "11")]))
+    out = nz.backfill_orig_date(d, prior)
+    assert out.orig_date.tolist() == [pd.Timestamp("2022-01-20"), pd.Timestamp("2022-01-20"), pd.Timestamp("2021-05-01"), pd.Timestamp("2022-02-06")]
+    assert out.orig_date_source.tolist() == ["estimated: from another piece of the same loan", "reported",
+                                             "estimated: from another filing for the same loan (same filer, asset number)",
+                                             "estimated: maturity minus original term"]
+
+
+def test_orig_estimate_never_after_first_payment():
+    """SSA Austin shape: maturity minus term lands after the first payment, so first payment minus a month is used."""
+    from rgr import normalize as nz
+    d = pd.DataFrame([_orig_row(name="SSA Austin", mat=pd.Timestamp("2034-06-06"), orig_term=120.0, first_pay=pd.Timestamp("2021-08-01"))])
+    out = nz.backfill_orig_date(d)
+    assert out.orig_date[0] == pd.Timestamp("2021-07-01") and out.orig_date_source[0].startswith("estimated: first payment")
+
+
+def test_payments_made_not_nan_without_first_pay_or_orig_date():
+    """Fix 38: line 155 used first_pay, else orig_date + 1 month; with both blank an amortizing loan got NaN payments."""
+    from rgr import normalize as nz
+    d = pd.DataFrame([_orig_row(name="Amortizer", amort_term=360.0, io_term=0.0, bal=10e6, rate=0.05, act360=True,
+                                pi_monthly=np.nan, report_end=pd.Timestamp("2026-11-30"))])
+    out = nz.payment_terms(nz.backfill_orig_date(d))
+    assert out.payments_made.notna().all() and out.amort_left.notna().all() and out.payments_made[0] == 57
+
+
+def test_111_river_street_detail_rows():
+    """Fix 37 and 38 on 111 River Street: public original vs estimated whole original; origination date estimated."""
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    x = r[r.name.fillna("").str.contains("111 River Street")].iloc[0]
+    at.session_state["loan_id"] = x.loan_id
+    at = at.switch_page("pages/2_Loan_detail.py").run()
+    assert not at.exception
+    panel = next(d.value for d in at.dataframe if "Field" in d.value.columns).set_index("Field")
+    assert panel.loc["Original balance, public pieces"].iloc[0] == "$77.5M"
+    assert panel.loc["Original whole loan (estimated)"].iloc[0] == "$153.8M"
+    assert panel.loc["Origination date"].iloc[0] == "2022-01-21 (estimated)"  # its 3 sibling pieces report 2022-01-21
+    assert abs(x.gap_pct_proj - 0.319) < 0.0005
+    assert "Original whole-loan balance" not in panel.index
