@@ -276,6 +276,15 @@ def is_defeased_name(d):
     return up("name").eq("DEFEASED") | up("address").eq("DEFEASED")
 
 
+COOP_NAME = r"\bCO-?OP\b|\bCOOPERATIVE\b|\bOWNERS,?\s+CORP|\bTENANTS,?\s+CORP"
+
+
+def is_coop_name(d):
+    """Co-ops filed as MF instead of CH (fix 34a): name says co-op, cooperative, owners corp or tenants corp. A co-op
+    loan is a blanket mortgage on a corporation of owners, not an income property; excluded like code CH."""
+    return d["name"].fillna("").astype(str).str.upper().str.contains(COOP_NAME, regex=True)
+
+
 def collapse(d):
     """One row per loan. Keep the piece with the largest balance as the representative row; list all deals and pieces."""
     pieces = (d.deal + " #" + d.asset + " (" + d.structure + ", $" + (d.bal / 1e6).round(1).astype(str) + "M)")
@@ -308,9 +317,10 @@ def balloon(d):
 def scope(d, asof):
     """Exclusions and buckets. Returns the frame with `bucket` and `bucket_reason`."""
     ptype = d.ptype
-    excl = np.select([d.defeased.eq("X"), ptype.eq("SE"), ptype.eq("CH"), is_defeased_name(d), d.balloon.fillna(1) < 0.5],
+    excl = np.select([d.defeased.eq("X"), ptype.eq("SE"), ptype.eq("CH"), is_defeased_name(d), is_coop_name(d), d.balloon.fillna(1) < 0.5],
                      ["full defeasance (X)", "defeased Treasury collateral (SE)", "co-op (CH)",
-                      "defeased (collateral renamed 'Defeased' by servicer)", "fully amortizes by the test date"], "")
+                      "defeased (collateral renamed 'Defeased' by servicer)", "co-op (excluded like code CH)",
+                      "fully amortizes by the test date"], "")
     ss_open = d.ss_transfer.notna() & (d.ss_return.isna() | (d.ss_return < d.ss_transfer))
     matured = d.months_to_test < 0
     reasons = []

@@ -73,13 +73,13 @@ HOVER = ("Originated %{x}, coupon %{y}<br>%{customdata[0]:.0f} loans<br>Refi gap
          "<br>Balloon $%{customdata[2]:,.1f}M<extra></extra>")
 xs = [str(y) for y in years]
 thin = share.where(n < 10)  # fix 33d: 5-9 loans drawn in neutral gray, number kept, so color only marks reliable boxes
-fig2 = go.Figure([go.Heatmap(z=share.where(n >= 10).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}", customdata=custom,
+fig2 = go.Figure([go.Heatmap(z=share.where(n >= 10).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}", textfont={"size": 15}, customdata=custom,
                              colorscale=[[0, "#FFFFFF"], [0.5, "#9DB4CF"], [1, "#1F3A5F"]], colorbar={"title": "Gap % of balloon"},
                              hovertemplate=HOVER, hoverongaps=False),
-                  go.Heatmap(z=thin.notna().astype(float).where(thin.notna()).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}",
+                  go.Heatmap(z=thin.notna().astype(float).where(thin.notna()).to_numpy(), x=xs, y=labels, text=text, texttemplate="%{text}", textfont={"size": 15},
                              customdata=custom, colorscale=[[0, "#E3E6EA"], [1, "#E3E6EA"]], showscale=False, hovertemplate=HOVER,
                              hoverongaps=False)])
-fig2.update_layout(xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]}, yaxis_title="Current coupon")
+fig2.update_layout(height=480, font={"size": 14}, xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]}, yaxis_title="Current coupon")
 st.plotly_chart(fig2, width="stretch")
 st.caption("Each box = combined refi gap / combined balloon for all loans with that origination year and coupon. Loans with no gap count as zero. "
            "Boxes with fewer than 5 loans are blank; boxes with 5-9 loans are gray and marked n<10 (too few loans to read).")

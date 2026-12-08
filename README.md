@@ -28,7 +28,7 @@ Lint: `.venv/bin/pip install ruff==0.17.6` (development only; not in requirement
 No licensed data (Green Street, Moody's, CoStar, Trepp subscriptions) is used.
 
 ## Data as of
-Universe: latest filing per CMBS trust in the EDGAR 2026 Q3-Q4 index (364 trusts, 12,379 unique loans; 7,861 ranked). Rates fixed as of 2026-12-01 (FRED) and 2026-12-02 (SOFR forward curve).
+Universe: latest filing per CMBS trust in the EDGAR 2026 Q3-Q4 index (364 trusts, 12,379 unique loans; 7,856 ranked). Rates fixed as of 2026-12-01 (FRED) and 2026-12-02 (SOFR forward curve).
 
 ## Limits
 - An estimate from public filings and forward curves, not a quote or investment advice. Forward rates are market-implied, not forecasts.

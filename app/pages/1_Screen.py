@@ -15,10 +15,13 @@ ranked_all = r[r.bucket == "ranked"]
 st.caption(terms.scope_line(ranked_all.balloon.sum() / 1e9))
 
 # ----- plain-English query box (AI) -----
-with st.form("query"):
-    q = st.text_input("Ask in plain English", placeholder="e.g. office loans in New York maturing in 2027-2028 with a gap over 10%")
-    asked = st.form_submit_button("Apply")
-if asked and q.strip():
+# fix 34c: no form, so Enter runs the question (on_change) exactly like Apply
+ask = lambda: st.session_state.__setitem__("query_asked", True)
+q1, q2 = st.columns([6, 1], vertical_alignment="bottom")
+q = q1.text_input("Ask in plain English", key="query_text", on_change=ask,
+                  placeholder="e.g. office loans in New York maturing in 2027-2028 with a gap over 10%")
+q2.button("Apply", on_click=ask)
+if st.session_state.pop("query_asked", False) and q.strip():
     f, msg = ai.query_to_filters(q, ui.ASOF)
     if f is None:
         st.warning(msg)

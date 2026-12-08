@@ -137,6 +137,7 @@ def test_home_numbers_first_and_heatmap_gray():
     assert not at.exception
     import base64
     import json
+
     import numpy as np
 
     def arr(z):  # plotly ships numpy arrays as {"dtype", "bdata", "shape"}
@@ -149,3 +150,51 @@ def test_home_numbers_first_and_heatmap_gray():
     assert not (~np.isnan(zc) & ~np.isnan(zg)).any()  # a box is colored or gray, never both
     assert ((~np.isnan(zg)) == np.char.endswith(t.astype(str), "n<10")).all()
     assert (~np.isnan(zg)).any() and (~np.isnan(zc)).any()
+
+
+def test_coops_excluded_by_name():
+    """Fix 34a: co-ops filed as MF are excluded like code CH."""
+    from rgr import normalize as nz
+    for label in ("latest", "2023"):
+        r = pd.read_parquet(f"data/processed/results_{label}.parquet")
+        assert not nz.is_coop_name(r[r.bucket == "ranked"]).any()
+    names = pd.DataFrame({"name": ["RIVER HOUSE COOP", "360 East 72nd Street Co-op", "Southgate Owners Corp", "Cooper Square"]})
+    assert nz.is_coop_name(names).tolist() == [True, True, True, False]
+
+
+def test_property_type_inferred_from_rent_roll():
+    """Fix 34b: no sentence names the type -> MF inferred from the unit count, labeled; a named type is kept."""
+    from rgr import ai
+    blank = {"value": None, "document": None, "page": None, "quote": None}
+    units = [{"field": "units", "value": "6", "document": "OM.pdf", "page": "3", "quote": "Total 6 units"}]
+    ex = ai._by_field({"fields": list(units), "tenants": []})
+    assert ex["property_type"]["value"] == "MF" and ex["property_type"]["quote"].startswith(ai.INFERRED) and ex["property_type"]["page"] == "3"
+    named = ai._by_field({"fields": [*units, {"field": "property_type", "value": "RT", "document": "OM.pdf", "page": "4",
+                                                     "quote": "a retail center"}]})
+    assert named["property_type"]["value"] == "RT"
+    shop = ai._by_field({"fields": list(units), "tenants": [{"name": "Shop", "sf": "2000"}]})
+    assert shop["property_type"] == blank  # commercial tenants: no guess
+    import copy
+    at_ex = copy.deepcopy(KENILWORTH)
+    at_ex["property_type"] = ex["property_type"]
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    at.session_state["ex"] = at_ex
+    at.switch_page("pages/4_Private_loan.py").run()
+    assert not at.exception
+    assert any(c.value.startswith("Inferred from rent roll") for c in at.caption)
+
+
+def test_screen_query_runs_on_enter(monkeypatch):
+    """Fix 34c: a second question typed and submitted with Enter re-runs, like Apply."""
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
+    at.switch_page("pages/1_Screen.py").run()
+    box = lambda: next(t for t in at.text_input if t.label == "Ask in plain English")
+    box().input("office loans in New York").run()  # Enter = value change
+    first = [w.value for w in at.warning] + [i.value for i in at.info]
+    assert first, "the question ran"  # no key here: a clear 'not configured' message, or filters if a key is set
+    box().input("multifamily loans with hidden stress").run()
+    assert not at.exception and ([w.value for w in at.warning] + [i.value for i in at.info])
+    next(b for b in at.button if b.label == "Apply").click().run()
+    assert not at.exception and ([w.value for w in at.warning] + [i.value for i in at.info])

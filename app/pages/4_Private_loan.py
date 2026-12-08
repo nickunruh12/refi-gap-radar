@@ -89,7 +89,8 @@ def where(k):
         return "not found in documents" if ex else ""
     alts = [a for a in ex.get("alternatives", []) if a.get("field") == k]
     alt = "; also " + "; ".join(f"{a['value']} ({a['document']} p.{a.get('page')})" for a in alts) if alts else ""
-    return f"{v.get('document')}, p.{v.get('page')}: \"{v.get('quote')}\"{alt}"
+    label = "Inferred from rent roll (estimated; confirm): " if str(v.get("quote") or "").lower().startswith(ai.INFERRED) else ""
+    return f"{label}{v.get('document')}, p.{v.get('page')}: \"{v.get('quote')}\"{alt}"
 
 
 def source_of(k, entered):

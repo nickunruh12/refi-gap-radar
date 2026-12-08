@@ -101,7 +101,7 @@ Rules:
   "Year 1 pro forma" = any projected, stabilized, budget or underwritten year (headers such as "Year 1", "Proforma", "Pro Forma", "Stabilized");
   "other" only when no header says which. Give the amount as printed and the number of months it covers.
   List one candidate per column and per statement: an income statement with "In-Place" and "Year 1 Pro Forma" columns gives TWO candidates, a T-12 plus a pro forma gives two, and so on. Never drop a pro forma or other figure because an actual one exists; the user chooses among them.
-- property_type: quote the sentence that names the property type (e.g. "a 6-unit multifamily property"), not a unit-mix, rent roll or expense row.
+- property_type: quote the sentence that names the property type (e.g. "a 6-unit multifamily property"), not a unit-mix, rent roll or expense row. If no sentence names the type, infer it from the rent roll or unit mix (apartment units with bedroom counts = MF; retail suites leased to tenants = RT; and so on), quote that rent-roll or unit-mix line, and start the quote with "inferred from rent roll: ".
 - tenants: the rent roll's largest tenants (up to 10) with SF, lease expiration (YYYY-MM-DD) and annual rent.
 - alternatives: when two documents give different values for the same field, list the other values here.
 Field meanings:
@@ -152,7 +152,22 @@ def _by_field(raw):
     for it in raw.pop("fields", None) or []:
         if it.get("field") in FIELDS and got.get(it["field"], none)["value"] is None:
             got[it["field"]] = {k: it.get(k) for k in none}
-    return {**{k: got.get(k, dict(none)) for k in FIELDS}, **{k: raw.get(k) or [] for k in ("noi_candidates", "tenants", "alternatives")}}
+    out = {**{k: got.get(k, dict(none)) for k in FIELDS}, **{k: raw.get(k) or [] for k in ("noi_candidates", "tenants", "alternatives")}}
+    return infer_property_type(out)
+
+
+INFERRED = "inferred from rent roll"
+
+
+def infer_property_type(ex):
+    """Fix 34b: no sentence named the type. Residential units and no commercial tenants on the rent roll read as
+    multifamily; the value is labeled "inferred from rent roll" and the user still confirms it before the run."""
+    pt, units = ex["property_type"], ex["units"]
+    commercial = any((t or {}).get("sf") for t in ex["tenants"])
+    if pt["value"] is None and units["value"] is not None and not commercial:
+        ex = {**ex, "property_type": {"value": "MF", "document": units["document"], "page": units["page"],
+                                      "quote": f"{INFERRED}: {units['value']} units, no commercial tenants ({units['quote']})"}}
+    return ex
 
 
 def _blank_to_none(x):
