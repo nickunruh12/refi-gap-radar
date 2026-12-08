@@ -252,7 +252,11 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - Backtest: refi gap projected 2.13x -> 2.20x, flat 1.82x -> 1.87x, hidden stress 4.02x -> 3.88x. The refi-gap rise is the population (80 loans left the observed set; old flags on the surviving loans already give 2.19x), not a better flag; say so if the pitch quotes the change.
 - Details and top 10: outputs/qa/rerun_2026-12-08.md. 153 tests pass (24 new in tests/test_fixes_1208.py), ruff clean, all Stage 1 gates PASS.
 
+## Fix 41 2026-12-08
+- (a) terms.months returns 'not found' for a blank; Loan detail labels an assumed 360-month amortization instead of crashing (640 5th Avenue) or calling it interest-only. (b) 48 loans whose test date passed before the report read 'matured on D, before the R report'. (c) Result card numbers scale with the window (clamp 1.1-2.1rem) and never wrap. 158 tests pass (5 new in tests/test_fixes_1208b.py).
+
 ## Needs Nick
+- 39 amortizing loans have a blank or zero amortization term in the filing and are sized on an assumed 360 months (labeled on Loan detail). 640 5th Avenue's filed payment ($454,323/month on $69.6M at 6.129%) implies 300 months, so its balloon is $298.8M where 25-year amortization gives $292.9M; it refinances with a $159.2M surplus either way. Inferring the term from the filed payment for all 39 is a possible fix 42; not done.
 - Presentation script docx: update 7,861 -> 7,856, 3,419 -> 3,416, 3,811 -> 3,808, hidden stress 382 -> 380 if quoted ($32.5bn / $32.9bn unchanged).
 - SSA Austin (BBCMS 2021-C10 #51): filed maturity 2034-06-06 contradicts first payment 2021-08-01 on a 120-month term; test date uses the filed maturity. Check the servicer report if it matters.
 - HEADLINE CHANGED (fixes 39, 40): pitch, deck and the drafts in deliverables/ still say $32.5bn / 3,416 / $9.4bn by 2028 / 2.27x. Now: $19.9bn (Home shows $19.9bn) / 3,314 / $4.8bn by 2028 / 2.20x refi-gap lift; hidden stress 331, 3.88x. 111 River Street no longer has a gap, and Rogers Embassy Suites (the old #1) is now insufficient data; don't demo either as a gap.

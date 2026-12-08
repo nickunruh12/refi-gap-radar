@@ -47,6 +47,10 @@ companion = x.whole_bal - x.balance_public if x.whole_bal - x.balance_public > 0
 split = companion > 0 or x.n_rows > 1 or x.structure in normalize.PIECE_CODES
 SENIOR_NOTE = ("senior pari passu notes only; B-notes and mezzanine are excluded (not in public data), so for an A/B loan the "
                "balloon and gap are a floor")
+# fix 41a: a blank amortization term on an amortizing loan is sized on 360 months (normalize.payment_terms); say so
+amort_txt = "360 months (assumed; not in the filing)" if x.amort_assumed and not x.io_full else terms.months(x.amort_term)
+amort_phrase = ("360-month amortization (assumed; not in the filing)" if x.amort_assumed and not x.io_full
+                else f"{x.amort_term:.0f}-month amortization")
 io_now = ("interest-only to maturity" if x.io_full
           else terms.months(max(x.io_left, 0)) if pd.notna(x.io_left) else "not found")
 panel = [
@@ -61,8 +65,8 @@ panel = [
     ("Original term", terms.months(x.orig_term), "originalTermLoanNumber"),
     ("IO period", "full term" if x.io_full else terms.months(x.io_term) if x.io_term > 0 else "none", "originalInterestOnlyTermNumber"),
     ("IO months remaining", io_now, f"as of the {d8(x.report_end)} report"),
-    ("Amortization term", "none (interest-only)" if pd.isna(x.amort_term) or x.amort_term == 0
-     else f"{terms.months(x.amort_term)} ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
+    ("Amortization term", "none (interest-only)" if x.io_full and (pd.isna(x.amort_term) or x.amort_term == 0)
+     else f"{amort_txt} ({x.amort_left:.0f} remaining)", "originalAmortizationTermNumber"),
     ("Original balance, public pieces" if companion > 0 else "Original whole-loan balance",
      ui.m(x.whole_orig_amt) + (" (estimated)" if x.get("orig_amt_est") else ""),
      (f"originalLoanAmount summed over the {x.n_rows:.0f} public pieces" if x.n_rows > 1 else "originalLoanAmount")
@@ -88,7 +92,7 @@ panel = [
 st.subheader("Existing loan")
 e1, e2 = st.columns(2)
 term_txt = ("interest-only to maturity" if x.io_full else
-            f"IO {terms.months(x.io_term)}, then {x.amort_term:.0f}-month amortization" if x.io_term > 0 else f"{x.amort_term:.0f}-month amortization")
+            f"IO {terms.months(x.io_term)}, then {amort_phrase}" if x.io_term > 0 else amort_phrase)
 e1.markdown(f"**Coupon:** {ui.p(x.rate, 3)}, {x.rate_type}  \n"
             f"**{'Anticipated repayment date' if pd.notna(x.ard) else 'Maturity'}:** {d8(x.test_date)}" + (f" (maturity {d8(x.mat)})" if pd.notna(x.ard) else "") + "  \n"
             f"**Payments:** {term_txt}  \n"
@@ -200,8 +204,8 @@ with result_box:
     with st.container(border=True):
         COLORS = {"red": "#B23A3A", "green": "#2E7D4F", None: "#1F3A5F"}
         for col, (label, value, note, color) in zip(st.columns(5), export.card_cells(full)):
-            col.markdown(f'<div style="font-size:0.85rem;color:#5A6B80">{label}</div><div style="font-size:2.1rem;font-weight:700;'
-                         f'line-height:1.15;color:{COLORS[color]}">{value}</div><div style="font-size:0.8rem;color:#5A6B80">{note}</div>',
+            col.markdown(f'<div style="font-size:0.85rem;color:#5A6B80">{label}</div><div style="font-size:clamp(1.1rem,2.3vw,2.1rem);'
+                         f'white-space:nowrap;font-weight:700;line-height:1.15;color:{COLORS[color]}">{value}</div><div style="font-size:0.8rem;color:#5A6B80">{note}</div>',
                          unsafe_allow_html=True)
     st.caption(cur.be_note + (" Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else ""))
     chips = " ".join(f":red-badge[{n}]" for k, n in ui.FLAG_NAMES.items() if fl[k]) or ":green-badge[No flags]"
@@ -237,9 +241,11 @@ st.subheader("Details")
 with st.expander("Step by step"):
     ui.dataframe(pd.DataFrame(export.loan_rows(full), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
     st.caption(f"Balloon: whole-loan balance {ui.m(x.whole_bal)} at coupon {ui.p(x.rate, 3)}, "
-               f"{'interest-only to the test date' if x.io_full else f'IO {terms.months(x.io_term)}, amortization {terms.months(x.amort_term)}'}; "
-               f"{terms.months(x.months_to_test)} from the {x.report_end:%Y-%m-%d} report to the {export.basis_text(x.test_basis)} on {x.test_date:%Y-%m-%d}. "
-               f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
+               f"{'interest-only to the test date' if x.io_full else f'IO {terms.months(x.io_term)}, amortization {amort_txt}'}; "
+               + (f"{'matured' if x.test_basis != 'ARD' else 'reached the anticipated repayment date'} on {x.test_date:%Y-%m-%d}, "
+                  f"before the {x.report_end:%Y-%m-%d} report. " if x.months_to_test < 0 else
+                  f"{terms.months(x.months_to_test)} from the {x.report_end:%Y-%m-%d} report to the {export.basis_text(x.test_basis)} on {x.test_date:%Y-%m-%d}. ")
+               + f"Constant k = {cur.k * 100:.3f}%. Source filing: accession {x.accession}, filed {x.filing_date}.")
 with st.expander("Scenarios"):
     cap_up = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**run_ov, "cap_shift": 0.005}, hurdle_basis=basis).iloc[0]
     cap_dn = refi.run(row, cal, ui.ASOF, structure, amort, overrides={**run_ov, "cap_shift": -0.005}, hurdle_basis=basis).iloc[0]

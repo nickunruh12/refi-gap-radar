@@ -80,7 +80,9 @@ def type_name(code):
 
 
 def months(n):
-    """'1 month', '12 months' (fix 40m)."""
+    """'1 month', '12 months' (fix 40m); 'not found' when blank (fix 41a)."""
+    if n is None or (isinstance(n, float) and math.isnan(n)):
+        return "not found"
     return f"{n:.0f} month" + ("" if round(n) == 1 else "s")
 
 
