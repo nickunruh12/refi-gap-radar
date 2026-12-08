@@ -65,7 +65,7 @@ def test_tables_show_blank_not_none():
 def _pp_group(implied, io_full=True):
     """3 Park Avenue shape: three public pari passu pieces ($34M + $88M + $60M), one implied whole loan."""
     cols = ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "ann_factor", "ds_factor", "dscr_recent_noi", "dscr_recent_ncf"]
-    rows = [{"group": 1, "deal": dl, "structure": "PP", "bal": b, "implied_whole_bal": implied, "io_full": io, **dict.fromkeys(cols, 1.0)}
+    rows = [{"group": 1, "deal": dl, "structure": "PP", "bal": b, "implied_whole_bal": implied, "io_full": io, "sec_whole_bal": np.nan, "val_sec": np.nan, **dict.fromkeys(cols, 1.0)}
             for (dl, b), io in zip([("GC38", 34e6), ("B9", 88e6), ("B10", 60e6)], io_full if isinstance(io_full, list) else [io_full] * 3)]
     return nz.reconcile_groups(pd.DataFrame(rows))
 

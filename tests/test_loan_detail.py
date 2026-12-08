@@ -161,7 +161,7 @@ def test_payments_made_not_nan_without_first_pay_or_orig_date():
 
 
 def test_111_river_street_detail_rows():
-    """Fix 37 and 38 on 111 River Street: public original vs estimated whole original; origination date estimated."""
+    """Fix 38 on 111 River Street; fix 39: its four public pieces are the whole loan ($77.5M), no companion note."""
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     r = pd.read_parquet("data/processed/results_latest.parquet")
     x = r[r.name.fillna("").str.contains("111 River Street")].iloc[0]
@@ -169,8 +169,37 @@ def test_111_river_street_detail_rows():
     at = at.switch_page("pages/2_Loan_detail.py").run()
     assert not at.exception
     panel = next(d.value for d in at.dataframe if "Field" in d.value.columns).set_index("Field")
-    assert panel.loc["Original balance, public pieces"].iloc[0] == "$77.5M"
-    assert panel.loc["Original whole loan (estimated)"].iloc[0] == "$153.8M"
+    assert panel.loc["Original whole-loan balance"].iloc[0] == "$77.5M"
+    assert "Original whole loan (estimated)" not in panel.index
     assert panel.loc["Origination date"].iloc[0] == "2022-01-21 (estimated)"  # its 3 sibling pieces report 2022-01-21
-    assert abs(x.gap_pct_proj - 0.319) < 0.0005
-    assert "Original whole-loan balance" not in panel.index
+    assert panel.loc["Current whole-loan balance"].iloc[0].startswith("$77.5M (senior pari passu notes; subordinate B-notes")
+
+
+def test_whole_loan_from_securitization_dscr():
+    """Fix 39: whole loan = piece original x (NCF / DSCR at securitization) / piece payment at origination x paydown.
+    Prospectus: One Manhattan West $1.15bn senior A-notes; 245 Park Avenue about $1.08bn."""
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    wb = lambda n: r[r.name.fillna("").str.contains(n) & (r.bucket == "ranked")].whole_bal.iloc[0]
+    assert abs(wb("One Manhattan West") / 1.15e9 - 1) < 0.01
+    assert abs(wb("245 Park Avenue") / 1.08e9 - 1) < 0.01
+    split = r[(r.n_rows > 1) & r.val_sec.notna()]
+    assert (split.whole_bal <= 0.8 * split.val_sec + 1).sum() >= len(split) - (split.balance_public > 0.8 * split.val_sec).sum()
+
+
+def test_whole_loan_cap_and_fallback():
+    """Fix 39 on constructed rows: securitization view used when present, recent view when DSCR is missing, 80% cap."""
+    from rgr import normalize as nz
+    base = {"structure": "PP", "bal": 50e6, "orig_amt": 50e6, "orig_rate": 0.04, "io_full": True, "act360": True, "amort_term": 0.0,
+            "ncf_sec": 40e6, "dscr_sec_ncf": 2.0, "val_sec": 2e9, "implied_whole_bal": 900e6, "noi_ann": 40e6}
+    rows = [{**base, "group": 1, "deal": "A"}, {**base, "group": 1, "deal": "B"},
+            {**base, "group": 2, "deal": "C", "dscr_sec_ncf": np.nan}, {**base, "group": 2, "deal": "D", "dscr_sec_ncf": np.nan},
+            {**base, "group": 3, "deal": "E", "val_sec": 400e6}, {**base, "group": 3, "deal": "F", "val_sec": 400e6}]
+    d = pd.DataFrame(rows)
+    for c in ["ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "ann_factor", "ds_factor", "dscr_recent_noi", "dscr_recent_ncf"]:
+        d[c] = np.nan
+    d = nz.reconcile_groups(d.assign(piece_ds_orig=50e6 * 0.04 * 365 / 360).pipe(lambda x: x.assign(
+        sec_whole_bal=(x.orig_amt * (x.ncf_sec / x.dscr_sec_ncf) / x.piece_ds_orig))))
+    g = d.groupby("group").whole_bal.first()
+    assert abs(g[1] - 20e6 / (0.04 * 365 / 360)) < 1  # $493.2M from securitization
+    assert g[2] == 900e6 and "missing" in d.whole_bal_method[2]
+    assert g[3] == 320e6 and "capped at 80%" in d.whole_bal_method[4]

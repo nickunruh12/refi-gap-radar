@@ -24,7 +24,7 @@ ro, rt = backtest_metrics(obs, "f_rollover", ""), backtest_metrics(tested, "f_ro
 cut = ranked.balloon.quantile(0.99)
 st.subheader("Method")
 st.markdown(f"""
-**Universe.** Latest Schedule AL (EX-102) asset-level filing for each CMBS trust in the SEC EDGAR full index, 2026 Q3-Q4. Pari passu pieces are combined into one row per loan; whole-loan balance = piece balance x (whole debt service / piece debt service). Left out: full defeasance (code X), defeased collateral (property type SE, or a property the servicer renamed "Defeased"), co-ops (CH), and loans that fully amortize by the test date (nothing left to refinance). Distressed today (see Glossary) is a separate tab, not ranked.
+**Universe.** Latest Schedule AL (EX-102) asset-level filing for each CMBS trust in the SEC EDGAR full index, 2026 Q3-Q4. Pari passu pieces are combined into one row per loan; whole-loan balance = piece original balance x (NCF / DSCR at securitization) / the piece's payment at origination, scaled by the pieces' paydown since; when securitization NCF or DSCR is missing, piece balance x (recent debt service / piece debt service). Never below the public pieces, capped at 80% of the appraised value at securitization. This counts the senior pari passu notes: subordinate B-notes and mezzanine are not in public data and may add to the balloon. Left out: full defeasance (code X), defeased collateral (property type SE, or a property the servicer renamed "Defeased"), co-ops (CH), and loans that fully amortize by the test date (nothing left to refinance). Distressed today (see Glossary) is a separate tab, not ranked.
 
 **Test date.** Maturity; loans with an {terms.ARD} test at that date only; a later post-modification maturity replaces maturity.
 

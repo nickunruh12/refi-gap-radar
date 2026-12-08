@@ -200,7 +200,7 @@ def test_park_whole_loan_fields():
     panel = next(d.value for d in at.dataframe if "Field" in d.value.columns).set_index("Field")
     assert "Original balance" not in panel.index
     assert panel.loc["Original whole-loan balance", "Value"] == "$182.0M"
-    assert panel.loc["Current whole-loan balance", "Value"] == "$182.0M"
+    assert panel.loc["Current whole-loan balance", "Value"].startswith("$182.0M (senior pari passu notes; subordinate B-notes and mezzanine")
     assert "Companion note not in a public deal" not in panel.index
     assert panel.loc["NOI when the loan was made", "Value"].startswith("$18.3M (underwritten, financials as of 2018-09-30)")
     assert panel.loc["NCF when the loan was made", "Value"] == "$16.1M"

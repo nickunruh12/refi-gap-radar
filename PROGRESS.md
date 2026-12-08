@@ -218,10 +218,17 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - 37: Loan detail shows "Original balance, public pieces" and, when a companion note exists, "Original whole loan (estimated)" (111 River Street $77.5M / $153.8M). Engine unchanged.
 - 38: blank origination dates backfilled (sibling piece, another filing, maturity minus term; never after the first payment), `orig_date_source` column, "(estimated)" on Loan detail. 92 -> 0 missing; headline numbers and every gap unchanged; 6 heatmap cells gain loans; Dec 2023 refi gap (flat) lift 1.98x -> 2.0x. Details in outputs/qa/rerun_2026-12-07.md. 127 tests pass, ruff clean.
 
+## Fix round 7 2026-12-08 (fix 39, headline-material)
+- Pari passu whole loan = piece original x (NCF / DSCR at securitization) / piece payment at origination x paydown; old recent-debt-service method only as fallback; floor at public pieces; cap 80% of securitization value; method in whole_bal_method. Loan detail and Methods say "senior pari passu notes; subordinate B-notes and mezzanine are not in public data and may add to the balloon".
+- Projected gap $32.45bn / 3,416 loans -> $20.66bn / 3,341; flat $32.88bn / 3,808 -> $21.14bn / 3,726; by end-2028 $9.39bn -> $4.91bn; hidden stress 380 -> 379. Backtest refi gap lift 2.27x -> 2.13x (projected), 2.0x -> 1.82x (flat). Full table in outputs/qa/rerun_2026-12-07.md. 129 tests pass, ruff clean.
+
 ## Needs Nick
 - Presentation script docx: update 7,861 -> 7,856, 3,419 -> 3,416, 3,811 -> 3,808, hidden stress 382 -> 380 if quoted ($32.5bn / $32.9bn unchanged).
 - SSA Austin (BBCMS 2021-C10 #51): filed maturity 2034-06-06 contradicts first payment 2021-08-01 on a 120-month term; test date uses the filed maturity. Check the servicer report if it matters.
-- Push rounds 5 and 6 (round 4 already pushed): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
+- HEADLINE CHANGED (fix 39): pitch, deck and the drafts in deliverables/ (website_copy, ai_edge_memo, buyer_proposal, demo_script, pitch_outline) still say $32.5bn / 3,416 / $9.4bn by 2028 / 2.27x. New: $20.7bn / 3,341 / $4.9bn / 2.13x. 111 River Street no longer has a gap; don't demo it as one.
+- MGM Grand ($2,842M) still uses the old method: 5 of 6 pieces leave DSCR at securitization blank and the 6th reports a different coupon. Likely overstated like the others; check the prospectus.
+- 245 Park Avenue: the CSAIL 2017-CX9 row ("DEFEASED 245 Park Avenue", $54M) is a separate excluded loan, not grouped with the DBJPM piece. Probably correct (defeased note), not checked.
+- Push rounds 5-7 (round 4 already pushed): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
 - Kenilworth's sizing headline changed: $658K -> $673K by default, because the bank tier now defaults to a 5-year fixed per the brief. 10-year fixed gives $661K. Update the pitch script if it quotes $658K.
 - The live extraction on Kenilworth returned only the in-place NOI; the prompt now asks for every column, but re-run it with a key to confirm $81,217 appears.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.

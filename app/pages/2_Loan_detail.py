@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import export, flags, refi
+from rgr import export, flags, normalize, refi
 
 ui.header("Loan detail")
 r = ui.results()
@@ -43,6 +43,8 @@ def d8(t):
 
 
 companion = x.whole_bal - x.balance_public if x.whole_bal - x.balance_public > 0.5 else 0.0
+split = companion > 0 or x.n_rows > 1 or x.structure in normalize.PIECE_CODES
+SENIOR_NOTE = "senior pari passu notes; subordinate B-notes and mezzanine are not in public data and may add to the balloon"
 io_now = ("interest-only to maturity" if x.io_full
           else f"{max(x.io_left, 0):.0f} months" if pd.notna(x.io_left) else "not found")
 panel = [
@@ -64,7 +66,7 @@ panel = [
     *([("Original whole loan (estimated)", ui.m(x.whole_orig_amt * x.whole_bal / x.balance_public),
         "estimated: public original x (current whole loan / current public pieces)")]
       if companion > 0 and pd.notna(x.whole_orig_amt) else []),
-    ("Current whole-loan balance", ui.m(x.whole_bal), x.whole_bal_method or ""),
+    ("Current whole-loan balance", ui.m(x.whole_bal) + (f" ({SENIOR_NOTE})" if split else ""), x.whole_bal_method or ""),
     *([("Companion note not in a public deal", ui.m(companion), "whole loan above the sum of the public pieces' current balances")]
       if companion > 0 else []),
     ("Payment status", f"{x.status} ({STATUS.get(x.status, 'delinquent or matured')})", "paymentStatusLoanCode"),
@@ -86,7 +88,7 @@ term_txt = ("interest-only to maturity" if x.io_full else
 e1.markdown(f"**Coupon:** {ui.p(x.rate, 3)}, {x.rate_type}  \n"
             f"**{'Anticipated repayment date' if pd.notna(x.ard) else 'Maturity'}:** {d8(x.test_date)}" + (f" (maturity {d8(x.mat)})" if pd.notna(x.ard) else "") + "  \n"
             f"**Payments:** {term_txt}  \n"
-            f"**Whole-loan balance:** {ui.m(x.whole_bal)}")
+            f"**Whole-loan balance:** {ui.m(x.whole_bal)}" + (f" ({SENIOR_NOTE})" if split else ""))
 dscr_then = flags.fmt_x(x.dscr_sec_ncf)
 dscr_now = flags.fmt_x(x.dscr_recent_ncf)
 e2.markdown(f"**Payment status:** {STATUS.get(x.status, 'delinquent or matured')} (code {x.status})  \n"

@@ -53,7 +53,7 @@ FIELD_DOC = {
     "cbsa_title": "Metro (CBSA) from the zip: Census ZCTA-county and CBSA delineation files", "orig_date": "Origination date",
     "test_date": f"Test date: maturity, or the {terms.ARD} (later post-modification maturity if moved)",
     "test_basis": "What the test date is: maturity, anticipated repayment date or post-modification maturity", "rate": "Current coupon (decimal)",
-    "whole_bal": "Current whole-loan balance ($), all pari passu pieces", "balloon": "Balloon: amount owed at the test date ($)",
+    "whole_bal": "Current whole-loan balance ($), senior pari passu notes (B-notes and mezzanine not in public data)", "balloon": "Balloon: amount owed at the test date ($)",
     "noi_test": "Today's NOI used ($), annualized", "ncf_test": "Today's NCF used ($)", "noi_at_test": "NOI at the test date on the flat basis",
     "max_loan": "Max new loan, flat NOI basis ($)", "max_loan_proj": "Max new loan, projected NOI basis ($)",
     "gap": "Refi gap, flat NOI basis ($; negative = surplus)", "gap_proj": "Refi gap, projected NOI basis ($; negative = surplus)",

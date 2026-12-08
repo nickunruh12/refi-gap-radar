@@ -3,7 +3,8 @@
 Steps (each labeled in the output so the app can show where a number came from):
 1. Field mapping and types.
 2. Annualize partial-year financials; snap to 1 when the reported debt service already looks annual.
-3. Pari passu: whole-loan balance = piece balance x (whole debt service / piece debt service), one view per group.
+3. Pari passu: whole-loan balance = piece original x (NCF / DSCR at securitization) / piece payment at origination, scaled by
+   paydown (else the recent debt-service view), capped at 80% of securitization value; one view per group.
 4. Collapse each pari passu group to one row listing its deals and pieces.
 5. Test date (ARD, else maturity or later post-modification maturity), balloon at test date.
 6. Scope: exclusions (full defeasance, SE, CH) and buckets (distressed, insufficient data, ranked).
@@ -215,6 +216,17 @@ def whole_loan_piece_view(d):
     sane = ratio.between(0.98, 60) & noi_ok & (d.noi_ann / whole_ds).between(0.3, 10)
     d["implied_whole_ds"] = whole_ds
     d["implied_whole_bal"] = (d.bal * ratio).where(sane)
+    # Securitization view (fix 39): the servicer's recent debt service can cover more debt than the pari passu notes
+    # (One Manhattan West read $3.0bn against a $1.15bn senior loan). The prospectus DSCR at securitization is on the senior
+    # pari passu notes, so whole debt service = NCF / DSCR at securitization, against this piece's payment at origination
+    # (full IO: interest-only payment; otherwise the amortizing payment, which is what filers use: median ratio 1.000 on
+    # 9,086 single whole loans). Scaled by the piece's paydown since origination: original x ratio x (current / original).
+    acc = np.where(d.act360, 1.0, 360 / 365)
+    io_ds = d.orig_amt * engine.io_constant(d.orig_rate.fillna(0).to_numpy(), True) * acc
+    am_ds = d.orig_amt * engine.amort_constant(d.orig_rate.fillna(0).to_numpy(), d.amort_term.where(d.amort_term > 0, 360).to_numpy())
+    d["piece_ds_orig"] = np.where(d.io_full.astype(bool), io_ds, am_ds)
+    ratio_sec = (d.ncf_sec / d.dscr_sec_ncf.where(d.dscr_sec_ncf > 0)) / d.piece_ds_orig.where(d.piece_ds_orig > 0)
+    d["sec_whole_bal"] = (d.orig_amt * ratio_sec * d.bal / d.orig_amt).where(ratio_sec.between(0.98, 60) & (d.ncf_sec > 0))
     return d
 
 
@@ -266,35 +278,52 @@ def group_keys(d):
 
 
 def reconcile_groups(d):
-    """One whole-loan view per pari passu group: the smallest implied whole loan that covers the sum of the public pieces,
-    built only from pieces with sane NOI and debt service. Its NOI / NCF / debt service / balloon ratio go to every piece."""
+    """One whole-loan view per pari passu group.
+    Balance (fix 39): the smallest securitization view (NCF / DSCR at securitization over the piece's payment at origination,
+    scaled by paydown) that covers the sum of the public pieces; else, when securitization NCF or DSCR is missing or implausible,
+    the smallest recent view (piece balance x reported debt service / piece debt service). Never below the public pieces;
+    capped at 80% of the securitization value. Senior pari passu notes only: B-notes and mezzanine are not in public data.
+    Financials: NOI / NCF / debt service go to every piece from the row with sane recent NOI and debt service, as before."""
     g = d.groupby("group")
     d["public_piece_sum"] = g.bal.transform("sum")
     d["n_rows"] = g.bal.transform("size")
     d["n_deals"] = g.deal.transform("nunique")
     multi = (d.n_rows > 1) | d.structure.isin(PIECE_CODES)
-    cand = d[multi & d.implied_whole_bal.notna() & (d.implied_whole_bal >= d.public_piece_sum * 0.98)]
-    best = cand.sort_values("implied_whole_bal").groupby("group").head(1).set_index("group")
+    smallest = lambda col: (d[multi & d[col].notna() & (d[col] >= d.public_piece_sum * 0.98)]
+                            .sort_values(col).groupby("group").head(1).set_index("group"))
+    best, sec = smallest("implied_whole_bal"), smallest("sec_whole_bal")
     d["whole_bal"] = d.bal
     d["whole_bal_method"] = "trust balance (whole loan)"
     has = multi & d.group.isin(best.index)
     chosen = d.loc[has, "group"]
-    d.loc[has, "whole_bal"] = np.maximum(chosen.map(best.implied_whole_bal), d.loc[has, "public_piece_sum"])
     for c in ["noi_ann", "ncf_ann", "rev_ann", "ds_ann", "fin_end", "fin_months", "ann_method", "ann_factor", "ds_factor", "dscr_recent_noi", "dscr_recent_ncf"]:
         d.loc[has, c] = chosen.map(best[c]).values
-    d.loc[has, "whole_bal_method"] = ("pari passu: whole loan = piece balance x (whole debt service / piece debt service), from "
-                                      + chosen.map(best.deal).astype(str) + "; smallest view covering the public pieces")
-    # Full IO: nothing has amortized, so a ratio view less than 2% above the public pieces is annualization noise (a
-    # partial-year debt service scaled to 12 months runs about 0.6% high), not a hidden note. Use the pieces (Nick 2026-12-06).
-    all_io = d.io_full.astype(bool).groupby(d.group).transform("all")  # every piece full IO, so the group moves together
-    near = has & all_io & (d.whole_bal > d.public_piece_sum) & (d.whole_bal < d.public_piece_sum * 1.02)
-    d.loc[near, "whole_bal"] = d.loc[near, "public_piece_sum"]
-    d.loc[near, "whole_bal_method"] = ("pari passu, full IO: whole loan = sum of public pieces (the debt-service ratio view was "
-                                       "under 2% higher, from annualizing a partial-year period)")
-    nob = multi & ~has
-    d.loc[nob, "whole_bal"] = d.loc[nob, "public_piece_sum"]
+    d.loc[has, "whole_bal"] = chosen.map(best.implied_whole_bal)
+    d.loc[has, "whole_bal_method"] = ("pari passu: securitization NCF or DSCR missing; whole loan = piece balance x (recent debt service / "
+                                      "piece debt service), from " + chosen.map(best.deal).astype(str) + "; smallest view covering the public pieces")
+    s_has = multi & d.group.isin(sec.index)
+    s_g = d.loc[s_has, "group"]
+    d.loc[s_has, "whole_bal"] = s_g.map(sec.sec_whole_bal)
+    d.loc[s_has, "whole_bal_method"] = ("pari passu: whole loan = piece original x (NCF / DSCR at securitization) / piece payment at "
+                                        "origination x paydown since, from " + s_g.map(sec.deal).astype(str) + "; senior pari passu notes")
+    nob = multi & ~has & ~s_has
     d.loc[nob, "whole_bal_method"] = "pari passu: no sane debt service in any deal; whole loan = sum of public pieces (lower bound)"
-    d["group_whole_chosen_from"] = d.group.map(best.deal) if len(best) else None
+    d.loc[multi, "whole_bal"] = np.maximum(d.loc[multi, "whole_bal"].fillna(0), d.loc[multi, "public_piece_sum"])
+    # Full IO: nothing has amortized, so a view less than 2% above the public pieces is rounding or annualization noise,
+    # not a hidden note. Use the pieces (Nick 2026-12-06).
+    all_io = d.io_full.astype(bool).groupby(d.group).transform("all")  # every piece full IO, so the group moves together
+    near = (has | s_has) & all_io & (d.whole_bal > d.public_piece_sum) & (d.whole_bal < d.public_piece_sum * 1.02)
+    d.loc[near, "whole_bal"] = d.loc[near, "public_piece_sum"]
+    d.loc[near, "whole_bal_method"] = ("pari passu, full IO: whole loan = sum of public pieces (the debt-service view was "
+                                       "under 2% higher: rounding or annualizing a partial-year period)")
+    # Cap at 80% of the securitization value (fix 39), never below the public pieces
+    cap = 0.8 * d.val_sec.where(d.val_sec > 0).groupby(d.group).transform("median")
+    capped = multi & cap.notna() & (d.whole_bal > cap) & (cap > d.public_piece_sum)
+    capped_floor = multi & cap.notna() & (d.whole_bal > d.public_piece_sum) & (cap <= d.public_piece_sum)
+    d.loc[capped, "whole_bal"] = cap[capped]
+    d.loc[capped_floor, "whole_bal"] = d.loc[capped_floor, "public_piece_sum"]
+    d.loc[capped | capped_floor, "whole_bal_method"] = d.loc[capped | capped_floor, "whole_bal_method"] + "; capped at 80% of securitization value (not below the public pieces)"
+    d["group_whole_chosen_from"] = d.group.map(sec.deal).where(s_has, d.group.map(best.deal)) if len(best) or len(sec) else None
     return d
 
 
