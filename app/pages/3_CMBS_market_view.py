@@ -38,12 +38,14 @@ q = w.groupby("quarter").agg(balloon=("balloon", "sum"), gap=("gap_pos", "sum"),
 q = q.reindex(pd.period_range(pd.Period(ui.ASOF, "Q"), pd.Period(pd.Timestamp(ui.ASOF) + pd.DateOffset(years=10), "Q")), fill_value=0)
 x = q.index.astype(str)
 hover = [f"{lbl}: {n:,} loans, {g:,} with a gap" for lbl, n, g in zip(x, q.loans, q.with_gap)]
-fig = go.Figure([go.Bar(x=x, y=q.gap / 1e9, name="Refi gap", marker_color="#B23A3A", hovertext=hover, hovertemplate="%{hovertext}<br>Refi gap $%{y:.1f}bn<extra></extra>"),
+cd = np.column_stack([q.gap / 1e6, (q.balloon - q.gap) / 1e6, q.balloon / 1e6])  # hover in $M; bar heights stay $bn
+tmpl = "%{hovertext}<br>Refi gap $%{customdata[0]:,.1f}M<br>Covered $%{customdata[1]:,.1f}M<br>Balloon $%{customdata[2]:,.1f}M<extra></extra>"
+fig = go.Figure([go.Bar(x=x, y=q.gap / 1e9, name="Refi gap", marker_color="#B23A3A", hovertext=hover, customdata=cd, hovertemplate=tmpl),
                  go.Bar(x=x, y=(q.balloon - q.gap) / 1e9, name="Covered by a new loan", marker_color="#C9CED6", hovertext=hover,
-                        hovertemplate="%{hovertext}<br>Covered $%{y:.1f}bn<extra></extra>")])
+                        customdata=cd, hovertemplate=tmpl)])
 ui.plot(fig, barmode="stack", yaxis_title="Balloon due ($bn)", xaxis_title="Test-date quarter", legend_title_text="", height=400,
         xaxis={"tickmode": "array", "tickvals": [v for v in x if v.endswith("Q1")], "ticktext": [v[:4] for v in x if v.endswith("Q1")]})
-st.caption(f"{len(w):,} loans, ${w.balloon.sum() / 1e9:,.1f}bn of balloons due in the next 10 years; ${w.gap_pos.sum() / 1e9:,.1f}bn of it is refi gap. "
+st.caption(f"{len(w):,} loans, {terms.total_money(w.balloon.sum())} of balloons due in the next 10 years; {terms.total_money(w.gap_pos.sum())} of it is refi gap. "
            f"Each bar = balloons due that quarter: red = refi gap (what a new loan can't cover), gray = covered by a new loan. {basis_name} NOI basis.")
 for n in CHIPS:
     st.caption(f"**{n}:** {terms.FLAG_DEFS[n]}")

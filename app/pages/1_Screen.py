@@ -69,7 +69,7 @@ with tab_r:
     a, b, c = st.columns(3)
     a.metric("Loans", f"{len(view):,}")
     b.metric("With a gap", f"{len(gap):,}")
-    c.metric("Total gap", f"${gap.gap.sum() / 1e9:,.1f}bn")
+    c.metric("Total gap", terms.total_money(gap.gap.sum()))
     chips = " | ".join(f"{n}: {int(view[k].sum()):,}" for k, n in ui.FLAG_NAMES.items())
     st.caption("Flag counts in view: " + chips + ". Flags are separate signals, not a combined score."
                + (" Sized with median hurdles (typical lender)." if basis == "median" else " Sized at the lender's limit (P10 DSCR / debt yield, P90 LTV)."))

@@ -64,6 +64,13 @@ def money(x, d=1):
     return f"{sign}${a / 1e6:,.{d}f}M"
 
 
+def total_money(x):
+    """Dollar totals (Nick 2026-12-08): under $1bn in $M to 1 decimal ($454.7M), else $bn to 2 decimals ($19.95bn)."""
+    if round(abs(x) / 1e6, 1) < 1000:
+        return f"${x / 1e6:,.1f}M"
+    return f"${x / 1e9:,.2f}bn"
+
+
 def gap_text(gap, money):
     """Display a refi gap: $0 plus the surplus when negative. `money` formats dollars."""
     return money(gap) if gap > 0 else f"{money(0)} (surplus {money(-gap)})"

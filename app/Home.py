@@ -13,13 +13,13 @@ gap = ranked[ranked.gap > 0]
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Loans ranked", f"{len(ranked):,}", help="Active loans with financials, outside defeasance, co-ops and the distressed bucket")
 c2.metric("With a refi gap", f"{len(gap):,}", help=f"On the {refi.NOI_BASES[basis]} NOI basis (sidebar)")
-c3.metric("Total refi gap", f"${gap.gap.sum() / 1e9:,.1f}bn", help=terms.GLOSSARY["Refi gap"])
-c4.metric("Balloons of loans with a gap", f"${gap.balloon.sum() / 1e9:,.1f}bn")
+c3.metric("Total refi gap", terms.total_money(gap.gap.sum()), help=terms.GLOSSARY["Refi gap"])
+c4.metric("Balloons of loans with a gap", terms.total_money(gap.balloon.sum()))
 st.caption(f"Data as of 2026-12-01. {refi.NOI_BASES[basis]} NOI basis. {terms.scope_line(ranked.balloon.sum() / 1e9)} Separate, not ranked: "
            f"{int((r.bucket == 'distressed').sum()):,} distressed today, {int((r.bucket == 'insufficient data').sum()):,} with insufficient data.")
 
 st.subheader("Start here")  # fix 28: three cards, numbers pulled live
-cards = [("pages/3_CMBS_market_view.py", "See the market", f"Where the ${gap.gap.sum() / 1e9:,.1f}bn gap sits and when it comes due."),
+cards = [("pages/3_CMBS_market_view.py", "See the market", f"Where the {terms.total_money(gap.gap.sum())} gap sits and when it comes due."),
          ("pages/1_Screen.py", "Find the loans", "Rank, filter or ask in plain English."),
          ("pages/4_Private_loan.py", "Test your own deal", "Upload an OM or loan docs.")]
 for i, (col, (page, label, text)) in enumerate(zip(st.columns(3), cards)):
