@@ -97,7 +97,7 @@ with st.expander("Full loan details and sources"):
 
 # ----- refinance assumptions: structure, NOI growth, the new-loan line, hurdles, overrides -----
 st.subheader("Refinance assumptions")
-noi_basis = ui.current_basis()
+noi_basis = "projected"  # fix 24d: Default is always Projected here and the Flat column always flat, whatever the sidebar says
 gkey = K(f"growth_{noi_basis}")
 
 
@@ -229,7 +229,7 @@ with result_box:
             col.markdown(f'<div style="font-size:0.85rem;color:#5A6B80">{label}</div><div style="font-size:2.1rem;font-weight:700;'
                          f'line-height:1.15;color:{COLORS[color]}">{value}</div><div style="font-size:0.8rem;color:#5A6B80">{note}</div>',
                          unsafe_allow_html=True)
-    st.caption(cur.be_note + (". Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else "."))
+    st.caption(cur.be_note + (" Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else ""))
     chips = " ".join(f":red-badge[{n}]" for k, n in ui.FLAG_NAMES.items() if fl[k]) or ":green-badge[No flags]"
     st.markdown(chips + (" :gray-badge[Rollover (context)]" if fl["f_rollover"] else "")
                 + (" :gray-badge[Payment step-up]" if fl["f_step_up"] else ""))

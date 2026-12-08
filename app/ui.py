@@ -83,6 +83,13 @@ def growth_inputs(label="latest"):
 
 
 @st.cache_data(show_spinner=False)
+def recent_originations(label="latest"):
+    """Loans originated in the 12 months before the data date, with DSCR / DY / LTV / cap at securitization (sizing mode)."""
+    from rgr import private
+    return private.recent_originations(pd.read_parquet(ROOT / f"data/processed/loans_{label}.parquet"), ASOF)
+
+
+@st.cache_data(show_spinner=False)
 def zip_map():
     return pd.read_parquet(ROOT / "data/processed/zip_cbsa.parquet")
 

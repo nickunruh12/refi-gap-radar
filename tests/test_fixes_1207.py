@@ -1,0 +1,74 @@
+"""Fix round 2026-12-07 (FIXES_2026-12-07.md): break-even n/a, all-in override, sizing tiers, no-debt wording."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from rgr import engine, private, refi, terms
+
+ASOF = "2026-12-01"
+PARK = "BENCHMARK-2019-B9-MORTGAGE-TRUST-1"
+
+
+@pytest.fixture(scope="module")
+def data():
+    r = pd.read_parquet("data/processed/results_latest.parquet")
+    cal = pd.read_parquet("data/processed/calibration_latest.parquet")
+    return r, cal
+
+
+def test_break_even_na_when_debt_yield_or_ltv_caps(data):
+    """Fix 9: 3 Park's debt yield and LTV loans sit far below the balloon, so no rate closes the gap."""
+    r, cal = data
+    o = refi.run(r[r.loan_id == PARK].reset_index(drop=True), cal, ASOF).iloc[0]
+    assert np.isnan(o.be_rate) and o.be_cap == "debt yield and LTV"
+    assert refi.break_even_text(o).startswith("n/a")
+    assert o.be_note.startswith("No rate closes the gap. Below about 4.9%, debt yield and LTV cap the loan at $45.2M")
+    # at the stop rate the DSCR loan equals the cap
+    k = engine.io_constant(o.dscr_stop_rate)
+    assert abs(o.ncf_at_test / (o.dscr_min * k) - o.be_cap_loan) < 1
+    ranked = r[r.bucket == "ranked"]
+    assert ranked.be_rate[ranked.be_cap.fillna("") != ""].isna().all()  # stored results: never a break-even when capped
+
+
+def test_all_in_override_replaces_index_and_spread(data):
+    r, cal = data
+    x = r[r.loan_id == PARK].reset_index(drop=True)
+    o = refi.run(x, cal, ASOF, overrides={"all_in": 0.065, "rate_shift": 0.01}).iloc[0]
+    assert abs(o.all_in - 0.075) < 1e-12 and o.all_in_user
+    assert "all-in rate set by user" in refi.structure_line(o)
+    base = refi.run(x, cal, ASOF, overrides={"all_in": 0.065}).iloc[0]
+    assert abs(base.all_in - 0.065) < 1e-12 and base.gap_up100 != base.gap_pct
+
+
+def test_no_debt_wording():
+    assert engine.NO_DEBT == terms.NO_DEBT == "Cash flow can't support any debt"
+    m = engine.max_loan(-1.0, -1.0, 1.25, 0.07, 0.08, 0.7, 0.06)
+    assert m["binding"] == "Cash flow can't support any debt"
+
+
+def test_sizing_tiers_kenilworth():
+    """Fix 6: Kenilworth, in-place NOI $64,180, reserves $1,800, 6.5%, 30-year: ~$658K, DSCR binds, community bank."""
+    loans = pd.read_parquet("data/processed/loans_latest.parquet")
+    cal = pd.read_parquet("data/processed/calibration_latest.parquet")
+    rec = private.recent_originations(loans, ASOF)
+    s = private.size_property("MF", "OH", 64_180, 64_180 - 1_800, None, 0.065, rec, cal)
+    assert abs(s["max_loan"] - 658_000) < 1_000 and s["binding"] == "DSCR" and s["tier"] == "bank"
+    mid = private.size_property("MF", "OH", 640_000, 620_000, None, 0.065, rec, cal)  # ~ $6.5M: agency small
+    assert mid["tier"] == "agency" and mid["hurdles"]["ltv"] == 0.80
+    big = private.size_property("MF", "OH", 6_400_000, 6_200_000, None, 0.065, rec, cal)
+    assert big["tier"] == "cmbs"
+    office = private.size_property("OF", "NY", 1_000_000, 900_000, 12_000_000, 0.07, rec, cal)
+    assert office["tier"] == "cmbs" and office["value"] == 12_000_000 and abs(office["ltv_loan"] - office["hurdles"]["ltv"] * 12e6) < 1
+
+
+def test_reserve_falls_back_to_type_ratio(data):
+    """Fix 7: no units / NRA -> type median NCF / NOI, labeled estimated (not $0)."""
+    r, _ = data
+    amt, label = private.ncf_ratio_reserve("OF", 5_000_000, r)
+    assert 0 < amt < 5_000_000 and label.startswith("estimated")
+
+
+def test_filter_echo_plain_words():
+    from rgr.filters import describe
+    assert describe({"min_gap_pct": 90.0, "cbsa": "Detroit", "ptypes": ["MF"]}) == [
+        "Refi gap at least 90% of the balloon", "Metro contains: Detroit", "Property type: Multifamily"]

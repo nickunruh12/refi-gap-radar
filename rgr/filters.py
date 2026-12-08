@@ -12,7 +12,7 @@ PTYPES = {"MF": "Multifamily", "RT": "Retail", "OF": "Office", "LO": "Lodging", 
 BANDS = ["no gap", "0-10%", "10-25%", "over 25%", "fully amortizes", "n/a"]
 
 FILTER_KEYS = {
-    "test_from": ("string", "Earliest test date (maturity or ARD), YYYY-MM"),
+    "test_from": ("string", "Earliest test date (maturity or anticipated repayment date), YYYY-MM"),
     "test_to": ("string", "Latest test date, YYYY-MM"),
     "states": ("array", "Two-letter US state codes"),
     "cbsa": ("string", "Text that must appear in the metro (CBSA) name, e.g. 'Houston'"),
@@ -84,8 +84,22 @@ def apply_filters(df, f):
     return df[m]
 
 
+PLAIN = {"test_from": "Test date from {}", "test_to": "Test date through {}", "states": "State: {}", "cbsa": "Metro contains: {}",
+         "ptypes": "Property type: {}", "vintage_from": "Originated in {} or later", "vintage_to": "Originated in {} or earlier",
+         "coupon_min": "Coupon at least {}%", "coupon_max": "Coupon at most {}%", "size_min_m": "Balance at least ${}M",
+         "size_max_m": "Balance at most ${}M", "deal": "Deal name contains: {}", "flags": "Must carry: {}", "bands": "Gap band: {}",
+         "min_gap_pct": "Refi gap at least {}% of the balloon", "market": "Market: {}"}
+
+
+def _plain(k, v):
+    if k == "ptypes":
+        v = [PTYPES.get(c, c) for c in v]
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return PLAIN[k].format(", ".join(map(str, v)) if isinstance(v, list) else v)
+
+
 def describe(f):
-    """Plain-English list of the filters applied."""
+    """Plain-English list of the filters applied (fix 24a): 'Refi gap at least 90% of the balloon', 'Metro contains: Detroit'."""
     f = {k: v for k, v in (f or {}).items() if v not in (None, "", [])}
-    return [f"{FILTER_KEYS[k][1].split(',')[0].split(':')[0]}: {', '.join(map(str, v)) if isinstance(v, list) else v}"
-            for k, v in f.items() if k in FILTER_KEYS]
+    return [_plain(k, v) for k, v in f.items() if k in PLAIN]

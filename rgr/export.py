@@ -4,7 +4,7 @@ import unicodedata
 import pandas as pd
 from fpdf import FPDF
 
-from rgr import engine, refi
+from rgr import engine, refi, terms
 from rgr.flags import fmt_x
 
 DISCLAIMER = ("Estimate from public filings and forward curves, not a quote or investment advice. "
@@ -29,7 +29,7 @@ def _pct(x, d=2):
     return "not found" if pd.isna(x) else f"{x * 100:.{d}f}%"
 
 
-NO_DEBT = "cash flow can't support any debt"
+NO_DEBT = terms.NO_DEBT.lower()
 WHEN = {"maturity": "at maturity", "ARD": "at the ARD", "post-modification maturity": "at the modified maturity"}
 
 
@@ -116,33 +116,55 @@ def card_cells(r):
     return [("Balloon at test date", f"${r.get('balloon') / 1e6:,.1f}M", f"{pd.Timestamp(r.get('test_date')):%Y-%m-%d}", None),
             ("Max new loan", "$0.0M" if mx <= 0 else f"${mx / 1e6:,.1f}M", NO_DEBT if mx <= 0 else "", None),
             gap_cell,
-            ("Binding test", "None", NO_DEBT, None) if r.get("binding") == engine.NO_DEBT else ("Binding test", r.get("binding"), "", None),
+            ("Binding test", "n/a", NO_DEBT, None) if r.get("binding") == engine.NO_DEBT else ("Binding test", r.get("binding"), "", None),
             ("Break-even all-in rate", "n/a" if be.startswith("n/a") else be, be.removeprefix("n/a: ") if be.startswith("n/a") else "", None)]
 
 
+def basis_text(test_basis):
+    """Test-basis label for display: the internal 'ARD' value is spelled out (fix 12)."""
+    return {"ARD": terms.ARD}.get(test_basis, test_basis)
+
+
+def place_text(r):
+    """'City, ST 12345' with blanks dropped."""
+    g = lambda k: r.get(k) if r.get(k) is not None and not (isinstance(r.get(k), float) and pd.isna(r.get(k))) else ""
+    tail = f"{g('state')} {g('zip')}".strip()
+    return ", ".join(t for t in (g("city"), tail) if t)
+
+
 def loan_rows(r):
-    """(label, value, source) lines for one result row (Series or dict). Shared by the PDF and the detail page."""
+    """(label, value, source) lines for one result row (Series or dict). Shared by the PDF and the detail page.
+    r['sources'] (private path) replaces the public source labels: 'entered' or the document and page (fix 8)."""
     g = r.get
-    return [
-        ("Property", f"{g('name')} | {g('city') or ''}, {g('state') or ''} {g('zip') or ''} | type {g('ptype')}", f"Schedule AL, {g('deals') or g('deal') or 'private'}"),
-        ("Test date", f"{pd.Timestamp(g('test_date')):%Y-%m-%d} ({g('test_basis')})", "maturityDate / ARD (hyperAmortizingDate)"),
+    rows = [
+        ("Property", f"{g('name')} | {place_text(r)} | type {g('ptype')}", f"Schedule AL, {g('deals') or g('deal')}"),
+        ("Test date", f"{pd.Timestamp(g('test_date')):%Y-%m-%d} ({basis_text(g('test_basis'))})", f"maturityDate, or hyperAmortizingDate ({terms.ARD})"),
         ("Whole-loan balance now", _money(g("whole_bal")), g("whole_bal_method") or ""),
         ("Coupon", _pct(g("rate"), 3), "currentInterestRatePercentage"),
         ("Balloon at test date", _money(g("balloon")), "balance amortized to the test date from remaining IO and amortization"),
         ("NOI for the test", _money(g("noi_at_test")), g("noi_source") or ""),
         ("NCF for the test", _money(g("ncf_at_test")), g("ncf_ratio_source") or "NOI less reserves"),
-        ("NOI basis", g("noi_basis") or "Flat (stress): today's NOI held to the test date", "growth from the snapshot to the test date; history, not a forecast"),
+        ("NOI basis", g("noi_basis") or f"{refi.NOI_BASES['flat']}: today's NOI held to the test date", "growth from today to the test date; history, not a forecast"),
         ("New-loan structure", f"{g('s_rate_type')}, {g('s_term'):.0f}-year, {g('s_amort')}", "like-for-like unless changed"),
         ("Index rate (forward)", _pct(g("index_rate"), 3), "Treasury forward from FRED 2026-12-01 curve, or smoothed SOFR forward 2026-12-02"),
         ("Spread", _pct(g("spread"), 3), g("spread_source") or ""),
-        ("All-in rate", _pct(g("all_in"), 3), "index + spread, monthly-pay basis"),
+        ("All-in rate", _pct(g("all_in"), 3), "set by user" if g("all_in_user") else "index + spread, monthly-pay basis"),
         ("Hurdles", f"DSCR {g('dscr_min'):.2f}x / DY {_pct(g('dy_min'))} / LTV {_pct(g('ltv_max'), 1)} / cap {_pct(g('cap'))}", g("hurdle_source") or ""),
         ("Max loan by DSCR / DY / LTV", f"{_money(g('dscr_loan'))} / {_money(g('dy_loan'))} / {_money(g('ltv_loan'))}", "NCF/(DSCR x k), NOI/DY, LTV x NOI/cap"),
         ("Max new loan", max_loan_text(g("max_loan")), f"binding test: {g('binding')}"),
-        ("Refi gap", f"{_money(g('gap'))} ({_pct(g('gap_pct'), 1)} of balloon)", "balloon - max loan x (1 - 1.5% closing costs)"),
+        ("Refi gap", gap_line(g("gap"), g("gap_pct")), "balloon - max new loan x (1 - 1.5% closing costs)"),
         ("Break-even rate", refi.break_even_text(r), g("be_note") or ""),
-        ("Gap at +100 / -100 bp", f"{_pct(g('gap_up100'), 1)} / {_pct(g('gap_down100'), 1)}", "rate scenarios"),
+        ("Gap at +100 / -100 bp", f"{_pct(g('gap_up100'), 1)} / {_pct(g('gap_down100'), 1)}", "rate scenarios (negative = surplus)"),
     ]
+    src = g("sources") or {}
+    return [(lab, val, src.get(lab, s)) for lab, val, s in rows]
+
+
+def gap_line(gap, gap_pct):
+    """Refi gap for display (fix 13): $0 plus the surplus when negative."""
+    if pd.isna(gap):
+        return "not found"
+    return f"{_money(gap)} ({_pct(gap_pct, 1)} of balloon)" if gap > 0 else f"{_money(0)} (surplus {_money(-gap)})"
 
 
 def loan_pdf(r, asof):

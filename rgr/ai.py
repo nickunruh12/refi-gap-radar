@@ -59,8 +59,13 @@ FIELDS = {
     "amort_months": "Amortization term, months (0 if full interest-only)",
     "appraised_value": "Appraised or as-is value, dollars", "total_revenue": "Total revenue (effective gross income), annual dollars",
     "other_debt_at_maturity": "Other debt due at maturity (mezzanine, preferred), dollars",
+    "asking_price": "Asking or offering price of the property, dollars (sale OM), if stated",
 }
-NOI_KINDS = ["T-12 trailing actual", "OM trailing actual", "OM pro forma", "other"]
+# fix 5 (Nick 2026-12-07): precedence order = list order (T-12 > in-place > Year 1 pro forma > other)
+NOI_KINDS = ["T-12 actual", "In-place (rent roll annualized)", "Year 1 pro forma", "other"]
+NOI_KIND_TEXT = {"T-12 actual": "T-12 actual (trailing 12 months of operations)",
+                 "In-place (rent roll annualized)": "in-place (current rents on the rent roll annualized, with current expenses)",
+                 "Year 1 pro forma": "Year 1 pro forma (projected; needs your acceptance)", "other": "other (unlabeled)"}
 
 
 def extraction_schema():
@@ -90,7 +95,11 @@ List every field below in "fields" (one item per field name). For each value giv
 Rules:
 - Only report values printed in the documents. If a value is not in the documents, return "" (empty string) for value, document, page and quote. Never estimate or compute a value. Write numbers as printed digits (e.g. 1250000 or 4.25).
 - Loan terms come from a loan agreement, promissory note, servicer statement or existing-loan term sheet. NOI comes from a T-12 operating statement; property facts from the offering memorandum (OM).
-- noi_candidates: list every NOI figure you find, labeled by kind: "T-12 trailing actual", "OM trailing actual", "OM pro forma" (any projected, stabilized or underwritten year), or "other". Give the amount as printed and the number of months it covers.
+- noi_candidates: list every NOI figure you find. Read the column headers of each income statement to label it by kind:
+  "T-12 actual" = trailing twelve months (or a shorter trailing period) of actual operations;
+  "In-place (rent roll annualized)" = current in-place rents annualized with current expenses (headers such as "Rent Roll Annualized", "Current", "In-Place", "As-Is");
+  "Year 1 pro forma" = any projected, stabilized, budget or underwritten year (headers such as "Year 1", "Proforma", "Pro Forma", "Stabilized");
+  "other" only when no header says which. Give the amount as printed and the number of months it covers.
 - tenants: the rent roll's largest tenants (up to 10) with SF, lease expiration (YYYY-MM-DD) and annual rent.
 - alternatives: when two documents give different values for the same field, list the other values here.
 Field meanings:

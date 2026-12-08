@@ -7,6 +7,8 @@ Rounding happens only at presentation.
 """
 import numpy as np
 
+from rgr import terms
+
 ACT360 = 365 / 360
 
 
@@ -53,7 +55,7 @@ def debt_constant(rate, io, amort_months, act360=True):
 
 
 TESTS = np.array(["DSCR", "Debt yield", "LTV"])
-NO_DEBT = "None: cash flow can't support any debt"  # binding label when every test sizes $0 or less (Nick 2026-12-06)
+NO_DEBT = terms.NO_DEBT  # binding label when every test sizes $0 or less (Nick 2026-12-06; wording 12-07)
 
 
 def max_loan(ncf, noi, dscr_min, k, dy_min, ltv_max, cap):
@@ -109,17 +111,3 @@ def refi_test(*, balloon_amt, ncf, noi, rate, io, amort_months, dscr_min, dy_min
     sized = max_loan(ncf, noi, dscr_min, k, dy_min, ltv_max, cap)
     gap = refi_gap(balloon_amt, sized["max_loan"], cost_pct)
     return {"k": k, **sized, **gap}
-
-
-def break_even_note(balloon_amt, dy_loan, ltv_loan, cost_pct, be_rate):
-    """Plain-English break-even line: if the DY or LTV loan is already short of the balloon, no rate fixes it."""
-    short = []
-    if dy_loan * (1 - cost_pct) < balloon_amt:
-        short.append("Debt yield")
-    if ltv_loan * (1 - cost_pct) < balloon_amt:
-        short.append("LTV")
-    if short:
-        return f"Rate can't close the gap; binding test = {' and '.join(short)}"
-    if be_rate is None or np.isnan(be_rate):
-        return "No rate at or above 0% closes the DSCR gap"
-    return f"Gap closes at an all-in rate of {be_rate * 100:.2f}% or lower"

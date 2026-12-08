@@ -114,23 +114,19 @@ def test_pdf_names_basis():
     assert export.loan_pdf(r, ASOF)[:4] == b"%PDF"
 
 
-def test_history_button_matches_projected_column():
-    """On Flat, the history button fills the projected rate; the result card then matches 'User Override Scenario'."""
+def test_loan_detail_default_ignores_sidebar_basis():
+    """Fix 24d: with Flat picked on Home, Loan detail's Default is still Projected and the Flat NOI stress line flat.
+    3 Park Avenue: Default ~$155.2M, Flat ~$154.7M."""
     at = AppTest.from_file("../app/Home.py", default_timeout=60).run()
     at.radio(key="noi_basis_w").set_value(refi.NOI_BASES["flat"]).run()
+    at.session_state["loan_id"] = "BENCHMARK-2019-B9-MORTGAGE-TRUST-1"
     at.switch_page("pages/2_Loan_detail.py").run()
-    g = next(n for n in at.number_input if n.label == "NOI growth to test date (%/yr)")
-    assert g.value == 0.0
-    next(b for b in at.button if b.label == "Fill historical NOI growth").click().run()
     assert not at.exception
+    assert card(at, "Refi gap") == "$155.2M"
+    assert any("$154.7M" in str(c.value) for c in at.caption if "Flat NOI stress" in str(c.value))
     r = pd.read_parquet("data/processed/results_latest.parquet").set_index("loan_id")
-    loan = at.selectbox(key="loan_pick").value
     g = next(n for n in at.number_input if n.label == "NOI growth to test date (%/yr)")
-    assert abs(g.value / 100 - r.growth_proj[loan]) < 1e-12
-    comp = next(t.value for t in at.table if "User Override Scenario" in t.value.columns)
-    mine = comp[comp[""] == "Refi gap"].iloc[0]["User Override Scenario"]
-    shown = card(at, "Refi gap")
-    assert shown == mine or (shown == "Refinances" and mine.startswith("$-"))
+    assert abs(g.value / 100 - r.growth_proj["BENCHMARK-2019-B9-MORTGAGE-TRUST-1"]) < 1e-12
 
 
 def test_recomputed_results_drop_stale_projected_columns():

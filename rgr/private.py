@@ -93,3 +93,121 @@ def build_loan(f, asof, zip_map=None):
     d["cbsa_title"] = cb.cbsa_title if cb is not None else None
     d["ctype"] = cal_type(d.ptype)
     return d
+
+
+def ncf_ratio_reserve(ptype, noi, results):
+    """Fix 7: when the reserve can't be computed (no units / NRA / revenue), reserves = NOI x (1 - median NCF / NOI of
+    ranked public loans of this property type, else all types). Returns (reserve, label)."""
+    k = results[(results.bucket == "ranked") & (results.noi_test > 0)]
+    ratio = (k.ncf_test / k.noi_test).groupby(k.ptype).median()
+    r, who = (ratio[ptype], f"{ptype} loans") if ptype in ratio else ((k.ncf_test / k.noi_test).median(), "all public loans")
+    return noi * (1 - r), f"estimated: NOI x (1 - {r:.3f}), the median NCF / NOI of ranked {who} in the filings"
+
+
+# ---------- sizing mode (fix 6, Nick 2026-12-07): documents with no existing loan ----------
+TIERS = {
+    "bank": {"name": "Community bank", "dscr": 1.25, "ltv": 0.75, "dy": None, "max": 1e6,
+             "source": "Bank practice, 'lower of 75% LTV and 1.25 DSCR' (BiggerPockets lender reply); CLS CRE case study, "
+                       "5-unit Los Angeles refi with a community bank at 1.25x / 75% "
+                       "(clscre.com/blog/small-multifamily-refinance-hybrid-rate-los-angeles-case-study.html). Agencies "
+                       "generally start around $1M (walkerdunlop.com/small-balance)."},
+    "agency": {"name": "Agency small loan (Fannie Mae Small Mortgage Loan)", "dscr": 1.25, "ltv": 0.80, "dy": None, "max": 9e6,
+               "source": "Fannie Mae Small Mortgage Loan term sheet (multifamily.fanniemae.com): 1.25x min DSCR, 80% max LTV "
+                         "(75% for a cash-out refi), up to $9M; Greystone Fannie small term sheet. Freddie Mac retired its SBL "
+                         "program 2026-04-15 (multifamily.loans); Conventional Small baseline 1.25x (Freddie Conventional Small FAQ)."},
+    "cmbs": {"name": "CMBS conduit", "source": "CMBS conduit hurdles from the filings: 10th-percentile DSCR and debt yield, "
+                                               "90th-percentile LTV of loans originated in the 12 months before 2026-12-01"},
+}
+SIZE_BANDS = [(0, 10e6, "under $10M"), (10e6, 25e6, "$10M-$25M"), (25e6, 75e6, "$25M-$75M"), (75e6, np.inf, "$75M and up")]  # Claude's choice
+AMORT_MONTHS = 360  # sizing mode sizes every tier on a 30-year amortizing payment (conservative for IO conduit loans)
+TERM_YEARS = 10
+MIN_COHORT = 10
+
+
+def recent_originations(loans, asof):
+    """Per-loan DSCR / debt yield / LTV / cap at securitization for loans originated in the 12 months before `asof`."""
+    from rgr import calibrate
+    w = calibrate.window(loans, asof)
+    m = calibrate.metrics(w)
+    return m.assign(state=w.state.values, whole_orig=(w.orig_amt * w.whole_bal / w.bal).values)
+
+
+def _band(amount):
+    return next(lbl for lo, hi, lbl in SIZE_BANDS if lo <= amount < hi)
+
+
+def cmbs_hurdles(ctype, state, amount, recent, cal):
+    """Type + state + size band when 10+ recent loans, else the type's national calibration."""
+    band = _band(max(amount, 0))
+    m = recent[(recent.ctype == ctype) & (recent.state == state)]
+    m = m[m.whole_orig.map(lambda a: _band(a) == band)]
+    if m[["dscr", "dy", "ltv"]].notna().all(axis=1).sum() >= MIN_COHORT:
+        return {"dscr": m.dscr.quantile(0.10), "dy": m.dy.quantile(0.10), "ltv": m.ltv.quantile(0.90),
+                "cohort": f"{ctype} + {state} + loans {band}: {len(m)} recent loans"}
+    c = cal.set_index("ctype").loc[ctype if ctype in set(cal.ctype) else "ALL"]
+    return {"dscr": c.dscr_min, "dy": c.dy_min, "ltv": c.ltv_max,
+            "cohort": f"{ctype} national ({int(c.n)} recent loans; under {MIN_COHORT} for {state or 'this state'} + {band})"}
+
+
+def cap_rate(ctype, state, recent, cal):
+    m = recent[(recent.ctype == ctype) & (recent.state == state)].cap.dropna()
+    if len(m) >= MIN_COHORT:
+        return m.median(), f"median appraisal cap, {ctype} + {state} ({len(m)} recent loans)"
+    c = cal.set_index("ctype").loc[ctype if ctype in set(cal.ctype) else "ALL"]
+    return c.cap, f"median appraisal cap, {ctype} national ({int(c.n)} recent loans)"
+
+
+def size_tests(noi, ncf, rate, dscr, dy, ltv, value):
+    k = engine.amort_constant(rate, AMORT_MONTHS)
+    s = engine.max_loan(ncf, noi, dscr, k, dy if dy else np.inf, ltv, noi / value if value else np.nan)
+    if value:  # value given directly (asking price): LTV loan = LTV x value
+        s["ltv_loan"] = max(ltv * value, 0.0)
+        s["value"] = value
+        tests = {"DSCR": s["dscr_loan"], "Debt yield": s["dy_loan"] if dy else np.inf, "LTV": s["ltv_loan"]}
+        b = min(tests, key=tests.get)
+        s["max_loan"], s["binding"] = max(tests[b], 0.0), b if tests[b] > 0 else engine.NO_DEBT
+    s["k"] = k
+    return s
+
+
+def size_property(ptype, state, noi, ncf, asking_price, rate, recent, cal):
+    """Max loan, binding test and lender tier for a property with no existing loan. Size under bank terms first,
+    then assign the tier: multifamily under $1M community bank, $1M-$9M agency small, else CMBS conduit.
+    `rate`: all-in rate for the new loan (monthly-pay basis). Returns a dict."""
+    ctype = cal_type(pd.Series([ptype]))[0]
+    cap, cap_src = cap_rate(ctype, state, recent, cal)
+    value = asking_price if asking_price else noi / cap
+    value_src = "asking price in the documents" if asking_price else f"NOI / {cap * 100:.2f}% cap ({cap_src})"
+    bank = TIERS["bank"]
+    first = size_tests(noi, ncf, rate, bank["dscr"], None, bank["ltv"], value)
+    tier = None
+    if ptype == "MF":
+        tier = "bank" if first["max_loan"] < 1e6 else "agency" if first["max_loan"] <= 9e6 else None
+    if tier:
+        t = TIERS[tier]
+        s = size_tests(noi, ncf, rate, t["dscr"], None, t["ltv"], value)
+        if tier == "agency" and s["max_loan"] > t["max"]:
+            s["max_loan"], s["binding"] = t["max"], "program maximum ($9M)"
+        h = {"dscr": t["dscr"], "dy": None, "ltv": t["ltv"], "cohort": "program terms (do not vary by market)"}
+    else:
+        tier = "cmbs"
+        h = cmbs_hurdles(ctype, state, first["max_loan"], recent, cal)
+        s = size_tests(noi, ncf, rate, h["dscr"], h["dy"], h["ltv"], value)
+    return {**s, "tier": tier, "tier_name": TIERS[tier]["name"], "tier_source": TIERS[tier]["source"], "hurdles": h,
+            "value": value, "value_src": value_src, "cap": cap, "rate": rate}
+
+
+def sizing_rate(date, tier, ptype, cal, asof):
+    """All-in rate at `date`: forward 10-year Treasury (monthly basis) + spread. Conduit: calibrated spread by type;
+    bank and agency: the cited Fannie Mae spread, an assumption for small loans. Returns (rate, label)."""
+    from rgr import rates, refi
+    t1 = max((pd.Timestamp(date) - pd.Timestamp(asof)).days / 365.25, 0)
+    index = float(rates.bey_to_monthly(rates.forward_treasury_bey(t1, TERM_YEARS, asof)))
+    if tier == "cmbs":
+        ctype = cal_type(pd.Series([ptype]))[0]
+        spread = float(cal.set_index("ctype").loc[ctype if ctype in set(cal.ctype) else "ALL"].spread)
+        lbl = "calibrated conduit spread"
+    else:
+        spread = refi.AGENCY["spread"]
+        lbl = "assumption: Fannie Mae 10-year spread (Northmarq 2026-11-29) used for small bank and agency loans"
+    return index + spread, f"10-year Treasury {'forward' if t1 > 0 else 'spot'} {index * 100:.2f}% + {spread * 100:.2f}% spread ({lbl})"

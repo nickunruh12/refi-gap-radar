@@ -7,6 +7,7 @@ from rgr import ai, flags, refi
 from rgr.export import to_csv
 from rgr.filters import BANDS, PTYPES, apply_filters, bucket_filters, describe
 
+NO_MATCH = "No loans match these filters. Clear the question filters or widen the sidebar filters."
 ui.header("Screen", "Ranked by refi gap as a share of the balloon (forward base case, like-for-like refinance).")
 basis = ui.hurdle_basis()
 noi_basis = ui.noi_basis()
@@ -64,7 +65,10 @@ with tab_r:
     chips = " | ".join(f"{n}: {int(view[k].sum()):,}" for k, n in ui.FLAG_NAMES.items())
     st.caption("Flag counts in view: " + chips + ". Flags are separate signals, not a combined score."
                + (" Sized with median hurdles (typical lender)." if basis == "median" else " Sized at the lender's limit (P10 DSCR / debt yield, P90 LTV)."))
-    ui.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
+    if view.empty:
+        st.info(NO_MATCH)
+    else:
+        ui.dataframe(ui.table(view), hide_index=True, width="stretch", height=460)
     st.download_button("Download CSV", to_csv(view.drop(columns=["group"], errors="ignore").assign(noi_basis=refi.NOI_BASES[noi_basis])), f"refi_gap_screen_{noi_basis}_noi.csv", "text/csv")
     pick = st.selectbox("Open loan detail", view.loan_id.head(500), format_func=lambda i: f"{view.set_index('loan_id').name.get(i)} ({i})",
                         index=None, placeholder="Choose a loan from the current view (top 500)")

@@ -1,19 +1,38 @@
-"""Screen 4: one private loan. Upload documents (AI extraction) or type the terms; confirm each field; same engine."""
+"""Screen 4: one private loan. Upload a PDF (AI extraction) or type the terms; one Run click commits every value.
+With no existing loan in the documents (a sale OM), the page runs sizing mode instead of the refi test (fix 6).
+Every input key carries a generation number, bumped by Reset all and by each extraction, so no value carries over."""
 import re
 
 import pandas as pd
 import streamlit as st
 import ui
 
-from rgr import ai, cohort, export, flags, growth, private, refi
+from rgr import ai, cohort, export, flags, growth, private, refi, terms
 from rgr.filters import PTYPES
+from rgr.normalize import LONG_LEASE_TYPES
 
-ui.header("Private loan", "Test one loan you hold with the same engine and defaults used for the public universe.")
+ui.header("Private loan", "Test one loan you hold with the same engine and defaults used for the public loans.")
 st.caption("Files you upload are sent to the Anthropic API for extraction and are not stored by this tool. One property per run; up to about 100 pages per file.")
+ss = st.session_state
+ss.setdefault("gen", 0)
+ss.setdefault("upl", 0)
+CLEAR = ("ex", "private_result", "private_growth", "private_missing", "private_mode")
+
+
+def reset_all():
+    for k in CLEAR:
+        ss.pop(k, None)
+    ss.gen += 1
+    ss.upl += 1
+
+
+st.button("Reset all", on_click=reset_all, help="Clear every field, the uploaded files and the result")
+G = lambda name: f"{name}_{ss.gen}"
+TENANT_COLS = {"name": "Tenant", "sf": "Square feet", "lease_expiration": "Lease expiration", "annual_rent": "Annual rent"}
 
 # ----- upload and extract -----
-files = st.file_uploader("Documents (OM, T-12, rent roll, term sheet, loan agreement or note, servicer statement)",
-                         type=["pdf", "xlsx", "xls", "csv"], accept_multiple_files=True)
+files = st.file_uploader("Documents, PDF only (OM, T-12, rent roll, term sheet, loan agreement or note, servicer statement)",
+                         type=["pdf"], accept_multiple_files=True, key=f"files_{ss.upl}")
 key_ok = ai.get_key() is not None
 if not key_ok:
     st.info(ai.NOT_CONFIGURED)
@@ -25,17 +44,25 @@ if st.button("Extract fields with AI", disabled=not (files and key_ok)):
             out, msg = None, f"Extraction failed: {e}"
     if out is None:
         st.error(msg)
-    else:
-        st.session_state.ex = out
-ex = st.session_state.get("ex", {})
+    else:  # clear every field before filling (fix 3): new generation, no stale result
+        for k in CLEAR:
+            ss.pop(k, None)
+        ss.ex = out
+        ss.gen += 1
+        st.rerun()
+ex = ss.get("ex", {})
+NO_DATA = "No property or loan data found in this document. Upload an OM, rent roll, T-12, term sheet or loan agreement."
+if ex and not any((ex.get(k) or {}).get("value") for k in ai.FIELDS) and not ex.get("noi_candidates") and not ex.get("tenants"):
+    st.warning(NO_DATA)
 
 
 def val(k):
-    v = ex.get(k, {}) if isinstance(ex.get(k), dict) else {}
+    v = ex.get(k) if isinstance(ex.get(k), dict) else {}
     return v.get("value")
 
 
 def num(s):
+    """Parse a typed number: commas, $ and % allowed (fix 4)."""
     if s is None:
         return None
     s = re.sub(r"[^0-9.\-]", "", str(s))
@@ -45,136 +72,268 @@ def num(s):
         return None
 
 
+def fmt(v, d=0):
+    return "" if v is None or pd.isna(v) else f"{v:,.{d}f}"
+
+
 def date(s):
     d = pd.to_datetime(s, errors="coerce") if s else pd.NaT
     return None if pd.isna(d) else d.date()
 
 
-def source(k):
+def where(k):
+    """Where an extracted value came from, or why it is blank."""
     v = ex.get(k)
     if not isinstance(v, dict) or v.get("value") is None:
-        return "not found in documents" if ex else "manual entry"
+        return "not found in documents" if ex else ""
     alts = [a for a in ex.get("alternatives", []) if a.get("field") == k]
     alt = "; also " + "; ".join(f"{a['value']} ({a['document']} p.{a.get('page')})" for a in alts) if alts else ""
     return f"{v.get('document')}, p.{v.get('page')}: \"{v.get('quote')}\"{alt}"
 
 
-confirmed = {}
+def source_of(k, entered):
+    """Step-by-step source label (fix 8): the document and page when the value is the extracted one, else 'entered'."""
+    v = ex.get(k)
+    if isinstance(v, dict) and v.get("value") is not None:
+        same = (num(v["value"]) == entered) if isinstance(entered, float) else str(v["value"]).strip().lower() == str(entered).strip().lower()
+        if same:
+            return f"{v.get('document')}, p.{v.get('page')}"
+    return "entered"
 
 
-def field(label, widget, k, required=True):
-    c1, c2 = st.columns([3, 1])
-    with c1:
-        v = widget()
-        st.caption(source(k))
-    if required:
-        confirmed[k] = c2.checkbox("Confirm", key=f"ok_{k}")
-    return v
-
-
-st.subheader("Loan and property")
-types = list(PTYPES)
-pt_guess = val("property_type")
-ptype = field("Property type", lambda: st.selectbox("Property type", types, index=types.index(pt_guess) if pt_guess in types else None,
-                                                    format_func=lambda c: f"{c} {PTYPES[c]}"), "property_type")
-zip_ = field("Zip", lambda: st.text_input("Zip code", value=val("zip") or ""), "zip")
-state = field("State", lambda: st.text_input("State (two letters)", value=val("state") or ""), "state", required=False)
-name = field("Name", lambda: st.text_input("Property name", value=val("name") or ""), "name", required=False)
-orig = field("Origination", lambda: st.date_input("Origination date", value=date(val("orig_date"))), "orig_date")
-mat = field("Maturity", lambda: st.date_input("Maturity date", value=date(val("maturity_date"))), "maturity_date")
-ard = field("ARD", lambda: st.date_input("ARD date (if any; the test uses the ARD)", value=date(val("ard_date"))), "ard_date", required=False)
-cur_bal = field("Current balance", lambda: st.number_input("Current balance ($)", value=num(val("current_balance")), step=100000.0), "current_balance")
-orig_bal = field("Original balance", lambda: st.number_input("Original balance ($), used if current balance is blank", value=num(val("orig_balance")), step=100000.0), "orig_balance", required=False)
-coupon = field("Coupon", lambda: st.number_input("Coupon (%)", value=num(val("coupon_pct")), step=0.05, format="%.3f"), "coupon_pct")
-rtype = field("Rate type", lambda: st.radio("Rate type", ["fixed", "floating"], horizontal=True,
-                                            index=1 if (val("rate_type") or "").lower().startswith("float") else 0), "rate_type")
-io = field("IO", lambda: st.number_input("Interest-only months (original)", value=num(val("io_months")) or 0.0, step=12.0), "io_months")
-amort = field("Amortization", lambda: st.number_input("Amortization months (0 = full interest-only)", value=num(val("amort_months")) or 0.0, step=12.0), "amort_months")
-
-st.subheader("NOI")
-cands = ex.get("noi_candidates", []) if ex else []
+# ----- NOI basis (outside the form so the pro forma box can appear only when pro forma is chosen) -----
+st.subheader("NOI basis")
 rank = {k: i for i, k in enumerate(ai.NOI_KINDS)}
-cands = [dict(c, amount=num(c.get("amount")), months_covered=num(c.get("months_covered"))) for c in cands]
+cands = [dict(c, amount=num(c.get("amount")), months_covered=num(c.get("months_covered"))) for c in (ex.get("noi_candidates") or [])]
 cands = sorted([c for c in cands if c["amount"]], key=lambda c: rank.get(c["kind"], 9))
-noi_default, noi_note, needs_accept = None, "manual entry", False
+noi_default, noi_note, kind = None, "entered", "entered"
 if cands:
-    ui.dataframe(pd.DataFrame(cands), hide_index=True, width="stretch")
-    pick = st.selectbox("NOI source (precedence: T-12 actual > OM trailing actual > OM pro forma > manual)", range(len(cands)),
-                        format_func=lambda i: f"{cands[i]['kind']}: ${cands[i]['amount']:,.0f} ({cands[i].get('months_covered') or '?'} months)")
+    pick = st.selectbox("NOI basis (default precedence: T-12 actual > in-place > Year 1 pro forma)", range(len(cands)), key=G("noi_pick"),
+                        format_func=lambda i: f"{ai.NOI_KIND_TEXT.get(cands[i]['kind'], cands[i]['kind'])}: ${cands[i]['amount']:,.0f}"
+                                              f" ({cands[i].get('document')} p.{cands[i].get('page')})")
     c = cands[pick]
     months = c.get("months_covered") or 12
     noi_default, factor = private.annualize_t12(c["amount"], months) if months != 12 else (c["amount"], 1.0)
-    noi_note = f"{c['kind']}, {c.get('document')} p.{c.get('page')}; annualization factor {factor:.3f} ({months:g} months)"
-    needs_accept = c["kind"] == "OM pro forma"
-noi = st.number_input("Annual NOI ($)", value=noi_default, step=10000.0)
-st.caption(noi_note)
-accept_pf = st.checkbox("I accept a pro forma NOI (projected, not actual)") if needs_accept else True
-confirmed["noi"] = st.checkbox("Confirm NOI", key="ok_noi") and accept_pf
+    kind = c["kind"]
+    noi_note = (f"{ai.NOI_KIND_TEXT.get(kind, kind).split(' (')[0]}, {c.get('document')} p.{c.get('page')}"
+                + (f"; annualized x {factor:.3f} ({months:g} months)" if factor != 1 else ""))
+    pro_forma = kind == "Year 1 pro forma"
+    accept_pf = st.checkbox("I accept a Year 1 pro forma NOI (projected, not actual)", key=G("accept_pf")) if pro_forma else True
+else:
+    pick, pro_forma, accept_pf = None, False, True
+    st.caption("No NOI found in documents: enter the annual NOI below." if ex else "Enter the annual NOI below, or upload a T-12, rent roll or OM.")
 
-st.subheader("Optional")
-o1, o2, o3 = st.columns(3)
-nra = o1.number_input("NRA (SF)", value=num(val("nra_sf")))
-units = o2.number_input("Units / rooms", value=num(val("units")))
-revenue = o3.number_input("Total revenue ($/yr)", value=num(val("total_revenue")))
-o4, o5, o6 = st.columns(3)
-value = o4.number_input("Appraised value ($)", value=num(val("appraised_value")))
-other = o5.number_input("Other debt due at maturity ($), added to the payoff", value=num(val("other_debt_at_maturity")) or 0.0)
-res_default, res_label = private.default_reserve(ptype, nra, units, revenue) if ptype else (float("nan"), "choose a property type")
-reserves = o6.number_input("Reserves ($/yr), NOI to NCF", value=None if pd.isna(res_default) else float(round(res_default)))
-st.caption(f"Default reserve: {res_label}")
-tenants = pd.DataFrame(ex.get("tenants", []) if ex else [], columns=["name", "sf", "lease_expiration", "annual_rent"])
-tenants["sf"] = tenants.sf.map(num).astype(float)
-tenants["annual_rent"] = tenants.annual_rent.map(num).astype(float)
-tenants = st.data_editor(tenants[["name", "sf", "lease_expiration", "annual_rent"]], num_rows="dynamic", width="stretch")
-
-st.subheader("NOI growth to test date")
+# ----- NOI growth button (outside the form: it fills the growth box) -----
+ptype_now = ss.get(G("ptype")) or val("property_type")
+zip_now = ss.get(G("zip")) or val("zip") or ""
 zm = ui.zip_map()
-hit = zm[zm.zip == str(zip_ or "").zfill(5)[:5]]
-loc = pd.DataFrame({"ptype": [ptype], "cbsa": [hit.cbsa.iloc[0] if len(hit) else None], "state": [(state or "").upper() or None]})
-hist_g, hist_level, hist_n = growth.private_growth(loc, *ui.growth_inputs()) if ptype else (0.0, "not found", 0)
-g1, g2 = st.columns([1, 3])
-if g1.button("Fill historical NOI growth", help="Median same-store NOI growth for this type and metro, measured in the filings, winsorized within type (history, not a forecast). Same rate as the Projected NOI basis on public loans."):
-    st.session_state.private_growth = hist_g * 100
-st.session_state.setdefault("private_growth", 0.0)
-p_growth = g1.number_input("NOI growth to test date (%/yr)", step=0.5, key="private_growth")
-g2.caption(f"Historical same-store NOI growth for this type and location: {hist_g * 100:.2f}%/yr ({hist_level}, {hist_n} loans). "
-           "0 = Flat (stress), today's NOI held to the test date. Labeled history, not forecast." if ptype else "Choose a property type to see the historical rate.")
+hit = zm[zm.zip == str(zip_now).zfill(5)[:5]]
+loc = pd.DataFrame({"ptype": [ptype_now], "cbsa": [hit.cbsa.iloc[0] if len(hit) else None], "state": [(ss.get(G("state")) or val("state") or "").upper() or None]})
+hist_g, hist_level, hist_n = growth.private_growth(loc, *ui.growth_inputs()) if ptype_now in PTYPES else (0.0, "not found", 0)
+if st.button("Fill historical NOI growth", help="Median same-store NOI growth for this type and metro, measured in the filings, trimmed to the "
+             "5th-95th percentile within type (history, not a forecast). Same rate as the Projected NOI basis on public loans. "
+             "Uses the property type and zip as last run."):
+    ss.private_growth = hist_g * 100
+ss.setdefault("private_growth", 0.0)
 
-missing = [k for k, ok in confirmed.items() if not ok]
-balance_ok = bool(cur_bal) or bool(orig_bal)
-ready = not missing and balance_ok and ptype and zip_ and orig and mat and coupon and noi
-if missing:
-    st.caption("Confirm before running: " + ", ".join(missing))
-if st.button("Run refi test", type="primary", disabled=not ready):
-    top = tenants.dropna(subset=["name"]).sort_values("sf", ascending=False).head(3)
-    f = {"name": name, "ptype": ptype, "zip": zip_, "state": state, "orig_date": orig, "mat": mat, "ard": ard,
-         "cur_bal": cur_bal, "orig_bal": orig_bal, "rate": coupon / 100, "rate_type": rtype, "io_term": io, "amort_term": amort,
-         "noi": noi, "reserves": reserves, "other_debt": other, "value": value, "nra": nra, "units": units, "revenue": revenue,
-         "tenants": [{"name": t["name"], "sf": t["sf"], "exp": t["lease_expiration"]} for _, t in top.iterrows()]}
-    d = private.build_loan(f, ui.ASOF, ui.zip_map())
-    res = refi.run(d, ui.calibration(), ui.ASOF, overrides={"noi_growth": (p_growth or 0.0) / 100})
-    fl = flags.compute(d.assign(rev_sec=float("nan")), res).iloc[0]
-    x = {**d.iloc[0].to_dict(), **res.iloc[0].to_dict(), "flags": fl["flags"], "noi_source": noi_note,
-         "ncf_ratio_source": f"NOI less reserves ${reserves or 0:,.0f}; before TI/LC", "whole_bal_method": d.bal_source.iloc[0],
-         "deals": "private", "city": "", "noi_growth_used": (p_growth or 0.0) / 100, "noi_basis": refi.growth_label((p_growth or 0.0) / 100, hist_g, hist_level, hist_n)}
-    st.session_state.private_result = x
+# ----- every input in one form: one Run click commits them all (fix 1) -----
+types = list(PTYPES)
+with st.form(G("private_form")):
+    st.subheader("Loan and property")
 
-x = st.session_state.get("private_result")
-if x:
-    st.subheader("Result")
+    def row(widget, k):
+        widget()
+        if where(k):
+            st.caption(where(k))
+
+    a1, a2 = st.columns(2)
+    with a1:
+        pt_guess = val("property_type")
+        row(lambda: st.selectbox("Property type", types, index=types.index(pt_guess) if pt_guess in types else None, key=G("ptype"),
+                                 format_func=lambda c: f"{c} {PTYPES[c]}"), "property_type")
+        row(lambda: st.text_input("Property name", value=val("name") or "", key=G("name")), "name")
+        row(lambda: st.text_input("Zip code", value=val("zip") or "", key=G("zip")), "zip")
+        row(lambda: st.text_input("State (two letters)", value=val("state") or "", key=G("state")), "state")
+        row(lambda: st.date_input("Origination date", value=date(val("orig_date")), key=G("orig")), "orig_date")
+        row(lambda: st.date_input("Maturity date", value=date(val("maturity_date")), key=G("mat")), "maturity_date")
+        row(lambda: st.date_input(f"{terms.ARD.capitalize()} (if any; the test uses it)", value=date(val("ard_date")), key=G("ard")), "ard_date")
+    with a2:
+        row(lambda: st.text_input("Current balance ($)", value=fmt(num(val("current_balance"))), key=G("cur_bal")), "current_balance")
+        row(lambda: st.text_input("Original balance ($), used if current balance is blank", value=fmt(num(val("orig_balance"))), key=G("orig_bal")), "orig_balance")
+        row(lambda: st.text_input("Coupon (%)", value=fmt(num(val("coupon_pct")), 3), key=G("coupon")), "coupon_pct")
+        row(lambda: st.radio("Rate type", ["fixed", "floating"], horizontal=True, key=G("rtype"),
+                             index=1 if (val("rate_type") or "").lower().startswith("float") else 0), "rate_type")
+        row(lambda: st.text_input("Interest-only months (original)", value=fmt(num(val("io_months"))) or "0", key=G("io")), "io_months")
+        row(lambda: st.text_input("Amortization months (0 = full interest-only)", value=fmt(num(val("amort_months"))), key=G("amort")), "amort_months")
+
+    st.subheader("NOI")
+    st.text_input("Annual NOI ($)", value=fmt(noi_default), key=G(f"noi_{pick}"), help="Filled from the NOI basis above; edit to override.")
+    st.caption(f"Source: {noi_note}" if cands else "Source: entered")
+
+    st.subheader("Optional")
+    o1, o2, o3, o4 = st.columns(4)
+    o1.text_input("NRA (SF)", value=fmt(num(val("nra_sf"))), key=G("nra"))
+    o2.text_input("Units / rooms", value=fmt(num(val("units"))), key=G("units"))
+    o3.text_input("Total revenue ($/yr)", value=fmt(num(val("total_revenue"))), key=G("revenue"))
+    o4.text_input("Reserves ($/yr), NOI to NCF", key=G("reserves"),
+                  help="Blank = default: S&P per-unit / per-SF / % of revenue by type, else the type's median NCF / NOI from the filings (estimated).")
+    o5, o6, o7, o8 = st.columns(4)
+    o5.text_input("Appraised value ($)", value=fmt(num(val("appraised_value"))), key=G("value"))
+    o6.text_input("Asking price ($)", value=fmt(num(val("asking_price"))), key=G("asking"), help="Sizing mode uses it as the value for the LTV test.")
+    o7.text_input("Other debt due at maturity ($), added to the balloon", value=fmt(num(val("other_debt_at_maturity"))), key=G("other"))
+    o8.text_input("All-in rate (%)", key=G("all_in"), help="Blank = forward index + spread. When filled it replaces both for the new loan.")
+
+    st.markdown("**Rent roll**")
+    tenants = pd.DataFrame(ex.get("tenants") or [], columns=["name", "sf", "lease_expiration", "annual_rent"])[["name", "sf", "lease_expiration", "annual_rent"]]
+    tenants["sf"] = tenants.sf.map(lambda s: fmt(num(s)))  # text cells: blanks stay blank (never "None"), commas shown
+    tenants["annual_rent"] = tenants.annual_rent.map(lambda s: fmt(num(s)))
+    tenants = tenants.fillna("").astype(str).rename(columns=TENANT_COLS)
+    st.data_editor(tenants, num_rows="dynamic", width="stretch", key=G("tenants"),
+                   column_config={c: st.column_config.TextColumn(c) for c in TENANT_COLS.values()})
+    st.caption("Feeds the NOI at risk flag (largest tenant's share of revenue) for office, retail, industrial, warehouse, mixed use "
+               "and healthcare. It does not change the refi gap.")
+
+    st.subheader("NOI growth and sizing date")
+    g1, g2, g3 = st.columns([1, 1, 2])
+    g1.number_input("NOI growth to test date (%/yr)", step=0.5, key="private_growth")
+    g2.date_input("Sizing mode: also size at", value=pd.Timestamp("2028-12-01").date(), key=G("size_date"),
+                  help="Used only when there is no existing loan (sizing mode).")
+    g3.caption(f"Historical same-store NOI growth for this type and location: {hist_g * 100:.2f}%/yr ({hist_level}, {hist_n} loans). "
+               "0 = Flat NOI (today's NOI held to the test date). History, not a forecast." if ptype_now in PTYPES
+               else "Choose a property type and run once to see the historical rate.")
+    reviewed = st.checkbox("I've reviewed the extracted values", key=G("reviewed")) if ex else True
+    st.caption("Required for the refi test: property type, zip, origination date, balance (current, or original plus terms), coupon, "
+               f"rate type, interest-only and amortization months, maturity or {terms.ARD}, NOI. With no balance, coupon or maturity, "
+               "the page runs sizing mode (needs property type, zip and NOI).")
+    run = st.form_submit_button("Run refi test", type="primary")
+
+
+def tenant_rows():
+    t = ss.get(G("tenants"))
+    base = tenants.copy()
+    if isinstance(t, dict):  # data_editor state: apply edits / additions / deletions
+        base = base.drop(index=t.get("deleted_rows", []), errors="ignore")
+        for i, ch in (t.get("edited_rows") or {}).items():
+            for c, v in ch.items():
+                base.loc[int(i), c] = v
+        base = pd.concat([base, pd.DataFrame(t.get("added_rows") or [])], ignore_index=True)
+    base["Square feet"] = base["Square feet"].map(num)
+    base["Annual rent"] = base["Annual rent"].map(num)
+    return base[base.Tenant.fillna("").astype(str).str.strip() != ""]
+
+
+if run:
+    g = lambda k: ss.get(G(k))
+    v = {"ptype": g("ptype"), "name": (g("name") or "").strip(), "zip": (g("zip") or "").strip(), "state": (g("state") or "").strip().upper(),
+         "orig": g("orig"), "mat": g("mat"), "ard": g("ard"), "cur_bal": num(g("cur_bal")), "orig_bal": num(g("orig_bal")),
+         "coupon": num(g("coupon")), "rtype": g("rtype"), "io": num(g("io")), "amort": num(g("amort")), "noi": num(g(f"noi_{pick}")),
+         "nra": num(g("nra")), "units": num(g("units")), "revenue": num(g("revenue")), "reserves": num(g("reserves")),
+         "value": num(g("value")), "asking": num(g("asking")), "other": num(g("other")), "all_in": num(g("all_in")),
+         "size_date": g("size_date")}
+    loan_given = any(v[k] for k in ("cur_bal", "orig_bal", "coupon", "mat"))
+    need = {"property type": v["ptype"], "zip": v["zip"], "NOI": v["noi"]}
+    if loan_given:
+        need.update({"origination date": v["orig"], "balance (current or original)": v["cur_bal"] or v["orig_bal"], "coupon": v["coupon"],
+                     "maturity date": v["mat"], "amortization months": v["amort"] is not None, "interest-only months": v["io"] is not None})
+    missing = [k for k, ok in need.items() if not ok]
+    if not reviewed:
+        missing.append("tick 'I've reviewed the extracted values'")
+    if pro_forma and not accept_pf:
+        missing.append("accept the Year 1 pro forma NOI (or pick another NOI basis)")
+    ss.private_missing = missing
+    ss.private_result = None
+    if not missing:
+        res_amt, res_label = private.default_reserve(v["ptype"], v["nra"], v["units"], v["revenue"])
+        if v["reserves"] is not None:
+            res_amt, res_label = v["reserves"], "entered"
+        elif pd.isna(res_amt):  # fix 7: no units / NRA / revenue -> type median NCF / NOI, labeled estimated
+            res_amt, res_label = private.ncf_ratio_reserve(v["ptype"], v["noi"], ui.results())
+        basis_txt = noi_note if cands and v["noi"] == noi_default else "entered"
+        p_growth = (ss.private_growth or 0.0) / 100
+        if not loan_given:
+            ss.private_mode = "sizing"
+            cal = ui.calibration()
+            ncf = v["noi"] - res_amt
+            out = []
+            for when in (pd.Timestamp(ui.ASOF), pd.Timestamp(v["size_date"])):
+                yrs = max((when - pd.Timestamp(ui.ASOF)).days / 365.25, 0)
+                grow = (1 + p_growth) ** yrs
+                tier_guess = private.size_property(v["ptype"], v["state"], v["noi"] * grow, ncf * grow, v["asking"], 0.065,
+                                                   ui.recent_originations(), cal)["tier"]
+                rate, rate_lbl = (v["all_in"] / 100, "all-in rate set by user") if v["all_in"] else private.sizing_rate(when, tier_guess, v["ptype"], cal, ui.ASOF)
+                s = private.size_property(v["ptype"], v["state"], v["noi"] * grow, ncf * grow, v["asking"], rate, ui.recent_originations(), cal)
+                out.append({**s, "when": when, "rate_lbl": rate_lbl, "noi": v["noi"] * grow, "ncf": ncf * grow})
+            ss.private_result = {"mode": "sizing", "runs": out, "noi_basis": basis_txt, "reserves": res_amt, "res_label": res_label,
+                                 "name": v["name"] or "Private property", "ptype": v["ptype"], "growth": p_growth}
+        else:
+            ss.private_mode = "refi"
+            top = tenant_rows().sort_values("Square feet", ascending=False).head(3)
+            top = top.assign(**{"Lease expiration": top["Lease expiration"].replace("", None)})
+            f = {"name": v["name"], "ptype": v["ptype"], "zip": v["zip"], "state": v["state"], "orig_date": v["orig"], "mat": v["mat"],
+                 "ard": v["ard"], "cur_bal": v["cur_bal"], "orig_bal": v["orig_bal"], "rate": v["coupon"] / 100, "rate_type": v["rtype"],
+                 "io_term": v["io"] or 0, "amort_term": v["amort"] or 0, "noi": v["noi"], "reserves": res_amt, "other_debt": v["other"],
+                 "value": v["value"], "nra": v["nra"], "units": v["units"], "revenue": v["revenue"],
+                 "tenants": [{"name": t["Tenant"], "sf": t["Square feet"], "exp": t["Lease expiration"]} for _, t in top.iterrows()]}
+            d = private.build_loan(f, ui.ASOF, ui.zip_map())
+            ov = {"noi_growth": p_growth, **({"all_in": v["all_in"] / 100} if v["all_in"] else {})}
+            res = refi.run(d, ui.calibration(), ui.ASOF, overrides=ov)
+            fl = flags.compute(d.assign(rev_sec=float("nan")), res).iloc[0]
+            src = {"Property": source_of("name", v["name"]) if v["name"] else "entered",
+                   "Test date": source_of("ard_date" if v["ard"] else "maturity_date", str(v["ard"] or v["mat"])),
+                   "Whole-loan balance now": source_of("current_balance", v["cur_bal"]) if v["cur_bal"] else
+                   f"{source_of('orig_balance', v['orig_bal'])}; {d.bal_source.iloc[0]}",
+                   "Coupon": source_of("coupon_pct", v["coupon"])}
+            x = {**d.iloc[0].to_dict(), **res.iloc[0].to_dict(), "flags": fl["flags"], "noi_source": basis_txt,
+                 "ncf_ratio_source": f"NOI less reserves ${res_amt:,.0f} ({res_label})", "whole_bal_method": d.bal_source.iloc[0],
+                 "deals": "private", "city": "", "noi_growth_used": p_growth, "sources": src, "noi_kind": basis_txt,
+                 "noi_basis": refi.growth_label(p_growth, hist_g, hist_level, hist_n)}
+            ss.private_result = x
+
+if ss.get("private_missing"):
+    st.error("Still needed: " + ", ".join(ss.private_missing))
+
+x = ss.get("private_result")
+if x and x.get("mode") == "sizing":
+    st.header("Sizing mode")
+    st.markdown("No existing loan in these documents, so there is no refi gap to test. Sizing mode: how much debt this property "
+                "supports. Upload a term sheet, loan agreement or note to run the refi test.")
+    st.caption(f"NOI basis: {x['noi_basis']}. Reserves ${x['reserves']:,.0f} ({x['res_label']}). NOI growth {x['growth'] * 100:.2f}%/yr to the later date.")
+    cols = st.columns(len(x["runs"]) + 2)
+    for col, s in zip(cols, x["runs"]):
+        label = "Max loan today" if s["when"] == pd.Timestamp(ui.ASOF) else f"Max loan at {s['when']:%Y-%m-%d}"
+        col.metric(label, ui.m(s["max_loan"], 2))
+    cols[-2].metric("Binding test (today)", x["runs"][0]["binding"])
+    cols[-1].metric("Lender tier (today)", x["runs"][0]["tier_name"])
+    rows = []
+    for s in x["runs"]:
+        h = s["hurdles"]
+        rows.append({"Date": f"{s['when']:%Y-%m-%d}", "Lender tier": s["tier_name"], "NOI": ui.m(s["noi"], 3), "NCF": ui.m(s["ncf"], 3),
+                     "All-in rate": ui.p(s["rate"], 2), "Min DSCR": f"{h['dscr']:.2f}x",
+                     "Min debt yield": "none" if not h["dy"] else ui.p(h["dy"], 1), "Max LTV": ui.p(h["ltv"], 0),
+                     "Value for LTV": ui.m(s["value"], 3), "DSCR loan": ui.m(s["dscr_loan"], 3),
+                     "Debt yield loan": "no test" if not h["dy"] else ui.m(s["dy_loan"], 3), "LTV loan": ui.m(s["ltv_loan"], 3),
+                     "Max loan": ui.m(s["max_loan"], 3), "Binding test": s["binding"]})
+    ui.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    s0 = x["runs"][0]
+    st.caption(f"Tier: {s0['tier_name']}. Source: {s0['tier_source']} Hurdle cohort: {s0['hurdles']['cohort']}.")
+    st.caption(f"Value: {s0['value_src']}. Rate: {s0['rate_lbl']}. DSCR sized on a 30-year amortizing payment. "
+               "No refi gap, hidden stress or refi gap flags in sizing mode.")
+elif x:
+    st.header(f"Result (NOI basis: {x['noi_kind']})")
     a, b, c, e = st.columns(4)
-    a.metric("Payoff at test date", ui.m(x["balloon"]), f"includes other debt {ui.m(x['other_debt'])}" if x["other_debt"] else None, delta_color="off")
-    b.metric("Max new loan", ui.m(x["max_loan"]))
-    c.metric("Refi gap", ui.m(x["gap"]), ui.p(x["gap_pct"]) + " of payoff", delta_color="off")
+    a.metric("Balloon at test date", ui.m(x["balloon"]), f"includes other debt {ui.m(x['other_debt'])}" if x["other_debt"] else None, delta_color="off")
+    b.metric("Max new loan", export.max_loan_text(x["max_loan"]))
+    c.metric("Refi gap", ui.m(max(x["gap"], 0)), (ui.p(x["gap_pct"]) + " of the balloon") if x["gap"] > 0 else f"surplus {ui.m(-x['gap'])}", delta_color="off")
     e.metric("Binding test", x["binding"])
-    st.caption(x["be_note"] + f"; break-even all-in rate {ui.p(x['be_rate'], 2)}.")
+    st.caption(x["be_note"] + f" Break-even all-in rate: {refi.break_even_text(x)}.")
+    st.markdown(refi.structure_line(x))
     ui.dataframe(pd.DataFrame(export.loan_rows(x), columns=["Step", "Value", "Source"]), hide_index=True, width="stretch")
-    t = tenants.dropna(subset=["name"])
-    if len(t) and t.annual_rent.notna().any() and x.get("rev_ann"):
-        big = t.sort_values("annual_rent", ascending=False).iloc[0]
-        ncf_after = x["ncf_test"] - float(big.annual_rent)
-        st.markdown(f"**NOI at risk (rent roll):** if {big['name']} left (rent ${float(big.annual_rent):,.0f}, "
-                    f"{float(big.annual_rent) / x['rev_ann']:.0%} of revenue), DSCR on current debt service would be "
+    t = tenant_rows()
+    if x["ptype"] in LONG_LEASE_TYPES and len(t) and t["Annual rent"].notna().any() and x.get("rev_ann"):  # fix 11: not MF / hotel / storage
+        big = t.sort_values("Annual rent", ascending=False).iloc[0]
+        ncf_after = x["ncf_test"] - float(big["Annual rent"])
+        st.markdown(f"**NOI at risk (rent roll):** if {big['Tenant']} left (rent ${float(big['Annual rent']):,.0f}, "
+                    f"{float(big['Annual rent']) / x['rev_ann']:.0%} of revenue), DSCR on current debt service would be "
                     f"{flags.fmt_x(ncf_after / x['implied_whole_ds'])} before downtime, TI and LC.")
     st.markdown("**Flags:** " + (x["flags"] or "none"))
     st.subheader("Cohort benchmark (public loans)")

@@ -26,7 +26,7 @@ KEEP = ["loan_id", "deal", "deals", "pieces", "pieces_orig", "whole_orig_amt", "
         "partial_defeasance", "liq_code", "liq_date", "bucket", "bucket_reason", "filing_date", "accession", "cik", "asof",
         "growth_proj", "io_left", "amort_left", "payments_made", "ten1", "ten1_exp", "ten1_sf", "ten2", "ten2_exp", "ten2_sf", "ten3", "ten3_exp", "ten3_sf", "group"]
 
-PROJ = ["noi_at_test", "ncf_at_test", "max_loan", "binding", "gap", "gap_pct", "band", "be_rate", "be_note", "gap_up100",
+PROJ = ["noi_at_test", "ncf_at_test", "max_loan", "binding", "gap", "gap_pct", "band", "be_rate", "be_note", "be_cap", "be_cap_loan", "dscr_stop_rate", "gap_up100",
         "gap_down100", "gap_today", "f_refi_gap", "why_refi_gap"]
 
 

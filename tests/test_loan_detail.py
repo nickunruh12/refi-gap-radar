@@ -50,14 +50,14 @@ def test_test_date_override_reruns_balloon(ranked, cal):
 
 
 def test_break_even_text(ranked):
-    capped = {"be_note": "Rate can't close the gap; binding test = Debt yield and LTV", "dy_loan": 80e6, "ltv_loan": 90e6, "be_rate": 0.05}
-    assert refi.break_even_text(capped) == "n/a: debt yield / LTV cap proceeds at $80.0M"
-    ltv = {"be_note": "Rate can't close the gap; binding test = LTV", "dy_loan": 95e6, "ltv_loan": 70e6, "be_rate": 0.05}
-    assert refi.break_even_text(ltv) == "n/a: LTV caps proceeds at $70.0M"
-    ok = {"be_note": "Gap closes at an all-in rate at or below the break-even rate", "dy_loan": 1, "ltv_loan": 1, "be_rate": 0.0612}
+    capped = {"be_cap": "debt yield and LTV", "be_cap_loan": 80e6, "be_rate": float("nan"), "max_loan": 30e6}
+    assert refi.break_even_text(capped) == "n/a: debt yield and LTV cap the loan at $80.0M"
+    ltv = {"be_cap": "LTV", "be_cap_loan": 70e6, "be_rate": float("nan"), "max_loan": 30e6}
+    assert refi.break_even_text(ltv) == "n/a: LTV caps the loan at $70.0M"
+    ok = {"be_cap": "", "be_rate": 0.0612, "max_loan": 30e6}
     assert refi.break_even_text(ok) == "6.12%"
     rows = {k: v for k, v, _ in export.loan_rows({**ranked.iloc[0].to_dict(), **capped})}
-    assert rows["Break-even rate"] == "n/a: debt yield / LTV cap proceeds at $80.0M"
+    assert rows["Break-even rate"] == "n/a: debt yield and LTV cap the loan at $80.0M"
 
 
 def test_structure_line(ranked, cal):

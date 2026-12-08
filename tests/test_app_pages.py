@@ -64,30 +64,48 @@ def test_loan_detail_override_changes_result():
     assert at.header[0].value == "Results - User Override Scenario" and "Min DSCR" in str(at.markdown[1].value)
 
 
-def test_private_loan_manual_entry_runs():
-    at = _app().run()
+def _private(at, **vals):
+    """Fill the Private loan form (text inputs take commas) and click Run once."""
     at.switch_page("pages/4_Private_loan.py").run()
-    at.selectbox[0].set_value("OF")
+    if "ptype" in vals:
+        next(s for s in at.selectbox if s.label == "Property type").set_value(vals.pop("ptype"))
     ti = {t.label: t for t in at.text_input}
-    ti["Zip code"].set_value("10001")
     di = {d.label: d for d in at.date_input}
-    di["Origination date"].set_value("2019-06-01")
-    di["Maturity date"].set_value("2029-06-01")
-    ni = {n.label: n for n in at.number_input}
-    ni["Current balance ($)"].set_value(50_000_000.0)
-    ni["Coupon (%)"].set_value(4.5)
-    ni["Interest-only months (original)"].set_value(120.0)
-    ni["Annual NOI ($)"].set_value(4_000_000.0)
-    ni["NRA (SF)"].set_value(200_000.0)
-    at.run()
-    for cb in at.checkbox:
-        cb.check()
-    at.run()
-    run_btn = next(b for b in at.button if b.label == "Run refi test")
-    run_btn.click().run()
+    for label, v in vals.items():
+        (di if label in di else ti)[label].set_value(v)
+    next(b for b in at.button if b.label == "Run refi test").click().run()
     assert not at.exception, at.exception
-    assert _metric(at, "Payoff at test date") == "$50.0M"
+    return at
+
+
+def test_private_loan_manual_entry_runs():
+    """Fix 1 / 4: one Run click commits every value; money typed with commas."""
+    at = _private(_app().run(), ptype="OF", **{"Zip code": "10001", "Origination date": "2019-06-01", "Maturity date": "2029-06-01",
+                  "Current balance ($)": "50,000,000", "Coupon (%)": "4.5", "Interest-only months (original)": "120",
+                  "Amortization months (0 = full interest-only)": "0", "Annual NOI ($)": "4,000,000", "NRA (SF)": "200,000"})
+    assert _metric(at, "Balloon at test date") == "$50.0M"
     assert any("Peers:" in str(md.value) for md in at.markdown)
+    assert not any("Still needed" in str(e.value) for e in at.error)
+
+
+def test_private_loan_still_needed_and_reset():
+    """Fix 2 / 3: blank required values are listed on Run; Reset all clears every field and the result."""
+    at = _private(_app().run(), ptype="OF", **{"Zip code": "10001", "Coupon (%)": "4.5"})
+    msg = " ".join(str(e.value) for e in at.error)
+    assert "Still needed:" in msg and "NOI" in msg and "maturity date" in msg and "balance" in msg
+    next(b for b in at.button if b.label == "Reset all").click().run()
+    assert not at.exception
+    assert all(t.value in ("", "0") for t in at.text_input) and not at.error
+
+
+def test_private_sizing_mode_kenilworth():
+    """Fix 6: no balance, coupon or maturity -> sizing mode. Kenilworth, in-place NOI $64,180, 6 units (reserves $1,800)."""
+    at = _private(_app().run(), ptype="MF", **{"Zip code": "44108", "State (two letters)": "OH", "Annual NOI ($)": "64,180",
+                  "Units / rooms": "6", "All-in rate (%)": "6.5"})
+    assert at.header[0].value == "Sizing mode"
+    assert any("no refi gap to test" in str(m.value) for m in at.markdown)
+    assert _metric(at, "Max loan today") == "$0.66M" and _metric(at, "Binding test (today)") == "DSCR"
+    assert _metric(at, "Lender tier (today)") == "Community bank"
 
 
 def test_bucket_tabs_readable_headers_and_money_in_millions():

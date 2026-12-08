@@ -7,7 +7,7 @@ table-lookup spread), the three sizing tests, the gap, the binding test, the bre
 import numpy as np
 import pandas as pd
 
-from rgr import engine, normalize, rates
+from rgr import engine, normalize, rates, terms
 from rgr.growth import cal_type
 
 SOFR_CURVE_START = pd.Period("2026-12", "M")
@@ -143,7 +143,8 @@ def hurdles(loans, s, cal, basis="limit"):
 
 def run(loans, cal, asof, structure="like-for-like", amort_choice="same as current loan", overrides=None, backtest=False, hurdle_basis="limit"):
     """Vectorized refi test. `overrides` (all optional, scalars): dscr_min, dy_min, ltv_max, cap, spread, cost_pct,
-    noi_growth (annual, to the test date), rate_shift (added to the all-in rate), cap_shift."""
+    noi_growth (annual, to the test date), rate_shift (added to the all-in rate), cap_shift, all_in (replaces index +
+    spread for the new loan; rate_shift still applies, so the +/-100 bp scenarios move around it)."""
     o = {"cost_pct": 0.015, "noi_growth": 0.0, "rate_shift": 0.0, "cap_shift": 0.0}
     o.update({k: v for k, v in (overrides or {}).items() if v is not None})
     loans = loans.reset_index(drop=True)
@@ -170,7 +171,7 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
                              cap=h.cap.to_numpy(float), cost_pct=cost, act360=True)
         return r
 
-    all_in = base + h.spread.to_numpy(float) + o["rate_shift"]
+    all_in = (np.full(len(loans), float(o["all_in"])) if "all_in" in o else base + h.spread.to_numpy(float)) + o["rate_shift"]
     r = at(all_in)
     out = pd.DataFrame({
         "loan_id": loans.loan_id, "index_rate": base, "spread": h.spread, "all_in": all_in, "k": r["k"],
@@ -178,7 +179,7 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
         "dscr_min": h.dscr_min, "dy_min": h.dy_min, "ltv_max": h.ltv_max, "cap": h.cap,
         "dscr_loan": r["dscr_loan"], "dy_loan": np.where(np.isinf(r["dy_loan"]), np.nan, r["dy_loan"]), "ltv_loan": r["ltv_loan"],
         "value": r["value"], "max_loan": r["max_loan"], "binding": r["binding"], "gap": r["gap"], "gap_pct": r["gap_pct"],
-        "hurdle_source": h.hurdle_source, "spread_source": h.spread_source,
+        "hurdle_source": h.hurdle_source, "spread_source": h.spread_source, "all_in_user": "all_in" in o,
         "s_rate_type": s.rate_type, "s_term": s.term, "s_amort": s.amort, "s_amort_months": s.amort_months, "s_io_months": s.io_months, "s_kind": s.kind,
     })
     out["gap_up100"] = at(all_in + 0.01)["gap_pct"]
@@ -186,14 +187,19 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
     today = at(spot + h.spread.to_numpy(float) + o["rate_shift"])
     out["today_rate"] = spot + h.spread.to_numpy(float) + o["rate_shift"]
     out["gap_today"] = today["gap_pct"]
-    out["be_rate"] = engine.break_even_rate(ncf, bal, h.dscr_min.to_numpy(float), cost, io, amort_m)
     dy_short = r["dy_loan"] * (1 - cost) < bal
     ltv_short = r["ltv_loan"] * (1 - cost) < bal
-    out["be_note"] = np.select(
-        [r["max_loan"] <= 0, dy_short & ltv_short, dy_short, ltv_short, np.isnan(out.be_rate)],
-        ["Cash flow can't support any debt; no rate closes the gap", "Rate can't close the gap; binding test = Debt yield and LTV", "Rate can't close the gap; binding test = Debt yield",
-         "Rate can't close the gap; binding test = LTV", "No rate at or above 0% closes the DSCR gap"],
-        "Gap closes at an all-in rate at or below the break-even rate")
+    no_debt = r["max_loan"] <= 0
+    capped = (dy_short | ltv_short) & ~no_debt
+    out["be_cap"] = np.select([dy_short & ltv_short, dy_short, ltv_short], ["debt yield and LTV", "debt yield", "LTV"], "")
+    out["be_cap"] = out.be_cap.where(capped, "")
+    # fix 9 (Nick 2026-12-07): no break-even when debt yield or LTV keeps the loan below the balloon at any rate
+    be = engine.break_even_rate(ncf, bal, h.dscr_min.to_numpy(float), cost, io, amort_m)
+    out["be_rate"] = np.where(capped | no_debt, np.nan, be)
+    cap_loan = np.fmin(np.where(dy_short, r["dy_loan"], np.nan), np.where(ltv_short, r["ltv_loan"], np.nan))
+    out["be_cap_loan"] = np.where(capped, cap_loan, np.nan)
+    out["dscr_stop_rate"] = np.where(capped, engine.break_even_rate(ncf, cap_loan, h.dscr_min.to_numpy(float), 0.0, io, amort_m), np.nan)
+    out["be_note"] = [be_caption(*a) for a in zip(no_debt, out.be_cap, out.be_cap_loan, out.dscr_stop_rate, out.be_rate)]
     out["band"] = np.where(bal > 0, band(out.gap_pct), "fully amortizes")
     return out
 
@@ -229,25 +235,34 @@ def structure_line(r):
     shift = r["all_in"] - r["index_rate"] - r["spread"]
     shift_txt = f" {'+' if shift > 0 else '-'} {abs(shift) * 1e4:.0f} bp shift" if abs(shift) > 1e-9 else ""
     dy = "no DY test" if pd.isna(r["dy_min"]) else f"DY {r['dy_min'] * 100:.1f}%"
-    return (f"New loan: {r['s_term']:.0f}-year {r['s_rate_type']}, {amort}, {index} {r['index_rate'] * 100:.2f}% + "
-            f"{r['spread'] * 100:.2f}% spread{shift_txt} = {r['all_in'] * 100:.2f}% all-in, sized on min DSCR "
+    rate = (f"all-in rate set by user {r['all_in'] * 100:.2f}%" if r.get("all_in_user") else
+            f"{index} {r['index_rate'] * 100:.2f}% + {r['spread'] * 100:.2f}% spread{shift_txt} = {r['all_in'] * 100:.2f}% all-in")
+    return (f"New loan: {r['s_term']:.0f}-year {r['s_rate_type']}, {amort}, {rate}, sized on min DSCR "
             f"{r['dscr_min']:.2f}x / {dy} / LTV {r['ltv_max'] * 100:.0f}%")
 
 
-CAPS = {"Debt yield": ("debt yield", "dy_loan"), "LTV": ("LTV", "ltv_loan")}
+def be_caption(no_debt, cap, cap_loan, stop_rate, be_rate):
+    """Plain-English break-even line (fix 9)."""
+    if no_debt:
+        return f"{terms.NO_DEBT}; no rate closes the gap."
+    if cap:
+        verb = "caps" if cap in ("LTV", "debt yield") else "cap"
+        if pd.isna(stop_rate):
+            return f"No rate closes the gap: {cap} {verb} the loan at ${cap_loan / 1e6:,.1f}M at any rate."
+        return f"No rate closes the gap. Below about {stop_rate * 100:.1f}%, {cap} {verb} the loan at ${cap_loan / 1e6:,.1f}M."
+    if pd.isna(be_rate):
+        return "No rate at or above 0% closes the gap: amortization alone keeps the DSCR loan below the balloon."
+    return f"The gap closes at an all-in rate of {be_rate * 100:.2f}% or lower."
 
 
 def break_even_text(r):
-    """Break-even all-in rate, or 'n/a' with the capped proceeds when debt yield or LTV keeps the loan below the
-    balloon at any rate (be_note names those tests)."""
-    note = r["be_note"] or ""
-    if note.startswith("Cash flow can't"):
-        return "n/a: cash flow can't support any debt"
-    hit = [CAPS[k] for k in CAPS if note.startswith("Rate can't close") and k in note]
-    if not hit:
-        return "not found" if pd.isna(r["be_rate"]) else f"{r['be_rate'] * 100:.2f}%"
-    proceeds = min(r[col] for _, col in hit)
-    return f"n/a: {' / '.join(n for n, _ in hit)} cap{'s' if len(hit) == 1 else ''} proceeds at ${proceeds / 1e6:,.1f}M"
+    """Break-even all-in rate for a table cell, or 'n/a' (with why) when no rate closes the gap."""
+    if r.get("max_loan") is not None and r.get("max_loan") <= 0:
+        return f"n/a: {terms.NO_DEBT.lower()}"
+    cap = r.get("be_cap") or ""
+    if cap:
+        return f"n/a: {cap} {'caps' if cap in ('LTV', 'debt yield') else 'cap'} the loan at ${r['be_cap_loan'] / 1e6:,.1f}M"
+    return "n/a" if pd.isna(r.get("be_rate")) else f"{r['be_rate'] * 100:.2f}%"
 
 
 def band(gap_pct):

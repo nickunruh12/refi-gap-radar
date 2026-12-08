@@ -12,6 +12,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from rgr import refi
 from rgr.normalize import TYPE_NAMES
 
 CROSS = {
@@ -136,7 +137,7 @@ def hand(r, asof="2026-12-01"):
     ok = all(abs(v) <= 1.0 for v in diffs.values()) and binding == r["binding"]
     w(f"9. Engine: balloon ${eng['balloon']:,.2f}, max loan ${eng['max_loan']:,.2f}, gap ${eng['gap']:,.2f}, binding {r['binding']}. "
       f"Differences: {', '.join(f'{k} ${v:,.2f}' for k, v in diffs.items())}. **{'MATCH' if ok else 'MISMATCH'}**")
-    w(f"10. Break-even all-in rate {r['be_rate']:.4%} ({r['be_note']}); scenarios: +100 bp gap {r['gap_up100']:.2%}, -100 bp {r['gap_down100']:.2%}, today's rate {r['gap_today']:.2%}.")
+    w(f"10. Break-even all-in rate {refi.break_even_text(r)} ({r['be_note']}); scenarios: +100 bp gap {r['gap_up100']:.2%}, -100 bp {r['gap_down100']:.2%}, today's rate {r['gap_today']:.2%}.")
     w("")
     return out, ok
 
