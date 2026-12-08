@@ -202,8 +202,16 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - 33d-f: heatmap boxes with 5-9 loans gray (2021 / 5-6% at 37% is one); Home numbers first, NOI toggle in the sidebar, one line for as-of / basis / scope; extraction quotes the sentence naming the property type.
 - Kenilworth (in-place NOI $64,180): 5-year fixed $673K (bank default); 10-year fixed $661K; 3-year floating bridge (IO) $693K (Bridge lender, 7.28%); 10-year fixed IO $744K (LTV binds). 120 tests pass, ruff clean.
 
+## Fix round 4 2026-12-08 (build brief fix 34 a-d)
+- 34a: co-ops excluded by name (co-op, coop, cooperative, owners corp, tenants corp), reason "co-op (excluded like code CH)": River House Coop, 360 East 72nd Street Co-op, Southgate Owners Corp, Oakwood North and South Owners Corp., Tudor Arms Coop (3 of them in the Dec 2023 set). Re-ran 03 (both), 05 (both), 06, qa_stage1: all gates PASS. New headline: ranked 7,856; projected 3,416 loans with a gap, $32.45bn (shows $32.5bn), $130.8bn of balloons, 852 / $9.4bn by end-2028; flat 3,808 / $32.88bn; hidden stress 380; DSCR binds on 3,196. Backtest hidden stress 252 flagged, 23.4%, 4.02x. Before/after in outputs/qa/rerun_2026-12-07.md. README and deliverable drafts updated (drafts are gitignored, on disk only).
+- 34b: if no sentence names the property type, the prompt asks the model to infer it from the rent roll / unit mix; if it still comes back blank, units with no commercial tenants read as MF. Either way labeled "Inferred from rent roll (estimated; confirm)".
+- 34c: Screen question box is no longer a form; Enter runs it like Apply.
+- 34d: heatmap labels 15 pt, chart taller.
+- 123 tests pass, ruff clean.
+
 ## Needs Nick
-- Push rounds 2-3: `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
+- Presentation script docx: update 7,861 -> 7,856, 3,419 -> 3,416, 3,811 -> 3,808, hidden stress 382 -> 380 if quoted ($32.5bn / $32.9bn unchanged).
+- Push round 4: `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`, then reboot the app on Streamlit Cloud (rgr/ changed).
 - Kenilworth's sizing headline changed: $658K -> $673K by default, because the bank tier now defaults to a 5-year fixed per the brief. 10-year fixed gives $661K. Update the pitch script if it quotes $658K.
 - The live extraction on Kenilworth returned only the in-place NOI; the prompt now asks for every column, but re-run it with a key to confirm $81,217 appears.
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
