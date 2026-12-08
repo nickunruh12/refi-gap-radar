@@ -112,7 +112,7 @@ gkey = K(f"growth_{noi_basis}")
 
 structs = [s for s in refi.STRUCTURES if x.ptype in ("MF", "MH") or "Agency" not in s]
 c1, c2, c3 = st.columns(3)
-structure, amort = ui.structure_controls(K, (c1, c2), structs, refi.AMORT_CHOICES)
+structure, amort = ui.structure_controls(K, (c1, c2), structs, refi.AMORT_CHOICES, refi.AMORT_CHOICES[0])
 default_growth = float(x.growth_proj) if noi_basis == "projected" and pd.notna(x.growth_proj) else 0.0
 st.session_state.setdefault(gkey, default_growth * 100)
 if c3.button("Fill historical NOI growth", key=K("fill_growth"), help="Median same-store NOI growth for this type and metro, measured in the filings, winsorized within type (history, not a forecast). Same rate as the Projected NOI basis."):

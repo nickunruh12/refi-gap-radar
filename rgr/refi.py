@@ -125,6 +125,8 @@ def hurdles(loans, s, cal, basis="limit"):
                       "spread": get("spread"), "cap": get("cap")}, index=loans.index)
     h["hurdle_source"] = c["source"].reindex(ct).to_numpy() + ("; median hurdles (typical lender)" if basis == "median" else "")
     h["spread_source"] = "calibrated conduit fixed spread over matched Treasury (" + h.hurdle_source + ")"
+    for k in ("dscr_source", "dy_source", "ltv_source"):
+        h[k] = h.hurdle_source
     kind = s.kind.to_numpy()
     flo = np.isin(kind, ["floating", "bridge"])
     h.loc[flo, "spread"] = _lookup(BRIDGE_SPREAD, ct)[flo]
@@ -134,12 +136,16 @@ def hurdles(loans, s, cal, basis="limit"):
     bdy = _lookup(BRIDGE_DY, ct)
     use = br & ~np.isnan(bdy)
     h.loc[use, "dy_min"] = bdy[use]
+    h.loc[br, "dscr_source"] = "conduit calibration, 10th-percentile DSCR (" + h.loc[br, "hurdle_source"] + ")"
+    h.loc[br, "ltv_source"] = "bridge LTV by property type (Piccard 2026-08)"
+    h.loc[use, "dy_source"] = "bridge debt yield by property type (Piccard 2026-08)"
     h.loc[br, "hurdle_source"] = "bridge LTV / debt yield from Piccard 2026-08 where published; DSCR from conduit calibration"
     ag = kind == "agency"
     h.loc[ag, ["spread", "dscr_min", "ltv_max"]] = [AGENCY["spread"], AGENCY["dscr_min"], AGENCY["ltv_max"]]
     h.loc[ag, "dy_min"] = np.nan  # agency has no debt-yield test
     h.loc[ag, "spread_source"] = "Fannie Mae 10-year, 80% / 1.25x tier midpoint (Northmarq 2026-11-29)"
     h.loc[ag, "hurdle_source"] = "Fannie Mae conventional term sheet: 1.25x / 80%, no debt-yield test"
+    h.loc[ag, ["dscr_source", "dy_source", "ltv_source"]] = h.loc[ag, "hurdle_source"]
     return h
 
 
@@ -196,7 +202,8 @@ def run(loans, cal, asof, structure="like-for-like", amort_choice="same as curre
         "dscr_min": h.dscr_min, "dy_min": h.dy_min, "ltv_max": h.ltv_max, "cap": h.cap,
         "dscr_loan": r["dscr_loan"], "dy_loan": np.where(np.isinf(r["dy_loan"]), np.nan, r["dy_loan"]), "ltv_loan": r["ltv_loan"],
         "value": r["value"], "max_loan": r["max_loan"], "binding": r["binding"], "gap": r["gap"], "gap_pct": r["gap_pct"],
-        "hurdle_source": h.hurdle_source, "spread_source": h.spread_source, "all_in_user": "all_in" in o,
+        "hurdle_source": h.hurdle_source, "spread_source": h.spread_source, "dscr_source": h.dscr_source, "dy_source": h.dy_source,
+        "ltv_source": h.ltv_source, "all_in_user": "all_in" in o,
         "s_rate_type": s.rate_type, "s_term": s.term, "s_amort": s.amort, "s_amort_months": s.amort_months, "s_io_months": s.io_months, "s_kind": s.kind,
     })
     out["gap_up100"] = at(all_in + 0.01)["gap_pct"]
@@ -245,10 +252,20 @@ def amort_text(r):
             "partial": f"IO for {io_m:.0f} months, then {am / 12:.0f}-year amortization"}[r["s_amort"]]
 
 
+def index_label(r):
+    """One label for the new loan's index, used by the New loan line and the assumptions tables (fix 33c)."""
+    return f"{r['s_term']:.0f}-year forward Treasury" if r["s_rate_type"] == "fixed" else "forward SOFR (average over the term)"
+
+
+def index_source(r):
+    return ("FRED Treasury curve 2026-12-01, forward to the test date" if r["s_rate_type"] == "fixed"
+            else "A.CRE SOFR forward curve 2026-12-02, 6-month smoothed")
+
+
 def structure_line(r):
     """One plain-English line for the selected new loan, from one refi.run result row."""
     amort = amort_text(r)
-    index = "forward Treasury" if r["s_rate_type"] == "fixed" else "forward SOFR (average over the term)"
+    index = index_label(r)
     shift = r["all_in"] - r["index_rate"] - r["spread"]
     shift_txt = f" {'+' if shift > 0 else '-'} {abs(shift) * 1e4:.0f} bp shift" if abs(shift) > 1e-9 else ""
     dy = "no DY test" if pd.isna(r["dy_min"]) else f"DY {r['dy_min'] * 100:.1f}%"

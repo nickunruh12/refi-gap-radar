@@ -220,6 +220,19 @@ def sizing_rate(date, tier, ptype, cal, asof):
 TIER_STRUCTURE = {"bank": ("5-year fixed", "amortizing (30-year)", "assumption: nearest standard term to the CLS CRE community-bank case study (6-year term, 30-year amortization)"),
                   "agency": ("10-year fixed", "amortizing (30-year)", "Fannie Mae Small Mortgage Loan term sheet: terms 5-30 years, up to 30-year amortization"),
                   "cmbs": ("10-year fixed", "amortizing (30-year)", "standard 10-year conduit loan, sized on a 30-year amortizing payment")}
+BRIDGE_TIER = {"name": "Bridge lender",
+               "source": "Bridge / floating lender terms: spread over SOFR from Piccard 2026-08 and CRED iQ 2026-07; LTV and debt "
+                         "yield from Piccard 2026-08 where published, else conduit calibration; DSCR from conduit calibration. "
+                         "Before hedging cost."}
+SPREAD_145 = "assumption: 1.45%, Fannie Mae 10-year 80% / 1.25x tier midpoint (Northmarq 2026-11-29), used for bank and agency loans"
+TIER_SOURCES = {"bank": {"spread_source": SPREAD_145,
+                         "dscr_source": "bank practice 1.25x (BiggerPockets lender reply; CLS CRE case study)",
+                         "ltv_source": "bank practice 75% (BiggerPockets lender reply; CLS CRE case study)",
+                         "dy_source": "not tested: bank practice sizes on DSCR and LTV"},
+                "agency": {"spread_source": SPREAD_145,
+                           "dscr_source": "Fannie Mae Small Mortgage Loan term sheet: 1.25x",
+                           "ltv_source": "Fannie Mae Small Mortgage Loan term sheet: 80% (75% cash-out)",
+                           "dy_source": "not tested: Fannie Mae has no debt-yield test"}}
 SIZING_STRUCTURES = ["3-year floating bridge (IO)", "5-year floating (IO)", "5-year fixed", "7-year fixed", "10-year fixed"]
 SIZING_AMORTS = ["amortizing (30-year)", "amortizing (25-year)", "full interest-only"]
 
@@ -270,4 +283,10 @@ def size_with_engine(ptype, state, noi, ncf, asking_price, dates, recent, cal, a
     res["value"] = np.where(asking_price, asking_price * res.noi_at_test / noi, res.value) if asking_price else res.value
     info = {"tier": tier, "tier_name": TIERS[tier]["name"], "tier_source": TIERS[tier]["source"], "cohort": sized["hurdles"]["cohort"],
             "value_src": sized["value_src"], "structure_src": d_src, "default_structure": d_struct, "default_amort": d_amort}
+    if "floating" in structure:  # fix 33b: a bridge / floating structure is a bridge lender's loan, on bridge terms
+        info.update(tier="bridge", tier_name=BRIDGE_TIER["name"], tier_source=BRIDGE_TIER["source"], cohort="bridge terms by property type")
+    else:  # fix 33c: cite the source of the hurdle and spread actually used
+        res = res.assign(**TIER_SOURCES.get(tier, {}))
+        if tier == "cmbs":
+            res = res.assign(**{k: f"CMBS conduit filings, {sized['hurdles']['cohort']}" for k in ("dscr_source", "dy_source", "ltv_source")})
     return res, info, structure, amort

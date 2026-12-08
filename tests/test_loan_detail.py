@@ -64,7 +64,7 @@ def test_structure_line(ranked, cal):
     row = one(ranked, ranked.s_rate_type == "fixed")
     r = refi.run(row, cal, ASOF, "10-year fixed", "full interest-only").iloc[0]
     line = refi.structure_line(r)
-    assert line.startswith("New loan: 10-year fixed, full IO, forward Treasury ")
+    assert line.startswith("New loan: 10-year fixed, full IO, 10-year forward Treasury ")
     assert f"= {r.all_in * 100:.2f}% all-in" in line and f"min DSCR {r.dscr_min:.2f}x" in line and f"LTV {r.ltv_max * 100:.0f}%" in line
 
 

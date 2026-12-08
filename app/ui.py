@@ -218,9 +218,23 @@ def ovr(K, where, kind, label, default, name, **kw):
     return getattr(where, kind)(label, key=key, on_change=st.session_state.__setitem__, args=(touched, True), **kw)
 
 
-def structure_controls(K, cols, structs, amorts, help_text="Like-for-like = same rate type, nearest standard term, same amortization"):
-    """New-loan structure and amortization selectors."""
-    structure = cols[0].selectbox("New-loan structure", structs, key=K("structure"), help=help_text)
+IO_CHOICE = "full interest-only"
+
+
+def _sync_amort(K, amort_default):
+    """Fix 33a: an "(IO)" structure is interest-only, so picking one sets Amortization to interest-only; leaving it for
+    an amortizing structure puts Amortization back to the default."""
+    ss = st.session_state
+    if "(IO)" in ss[K("structure")]:
+        ss[K("amort")] = IO_CHOICE
+    elif ss.get(K("amort")) == IO_CHOICE:
+        ss[K("amort")] = amort_default
+
+
+def structure_controls(K, cols, structs, amorts, amort_default, help_text="Like-for-like = same rate type, nearest standard term, same amortization"):
+    """New-loan structure and amortization selectors, kept consistent with each other."""
+    structure = cols[0].selectbox("New-loan structure", structs, key=K("structure"), help=help_text,
+                                  on_change=_sync_amort, args=(K, amort_default))
     amort = cols[1].selectbox("Amortization", amorts, key=K("amort"))
     return structure, amort
 

@@ -80,8 +80,16 @@ def test_sizing_structure_overrides_kenilworth():
     s().set_value("10-year fixed").run()
     assert _metric(at, "Max loan today") == "$661K" and at.header[0].value == "Sizing mode - User Override Scenario"
     assert any(t.value.columns.tolist() == ["", "Default", "User Override Scenario"] for t in at.table)
-    s().set_value("3-year floating bridge (IO)").run()
-    assert not at.exception and _metric(at, "Max loan today") not in ("$661K", "$673K")
+    s().set_value("3-year floating bridge (IO)").run()  # fix 33a / 33b: IO structure sizes IO, on bridge terms
+    assert not at.exception and _metric(at, "Max loan today") == "$693K"
+    assert next(x for x in at.selectbox if x.label == "Amortization").value == "full interest-only"
+    assert _metric(at, "Lender tier (today)") == "Bridge lender"
+    a = next(t.value for t in at.table if "Assumption" in t.value.columns).set_index("Assumption")
+    assert a.loc["Lender tier", "Value"] == "Bridge lender" and "Piccard" in a.loc["Max LTV", "Source"]
+    assert "SOFR" in a.loc["Rate build", "Source"] and "conduit calibration" in a.loc["Min DSCR", "Source"]
+    s().set_value("10-year fixed").run()  # leaving the IO structure puts amortization back to 30-year
+    assert next(x for x in at.selectbox if x.label == "Amortization").value == "amortizing (30-year)"
+    assert _metric(at, "Max loan today") == "$661K" and _metric(at, "Lender tier (today)") == "Community bank"
     next(b for b in at.button if b.label == "Reset to defaults").click().run()
     assert _metric(at, "Max loan today") == "$673K" and at.header[0].value == "Sizing mode - Default Scenario"
 
@@ -103,3 +111,14 @@ def test_private_refi_mode_overrides():
     assert at.header[0].value == "Result - User Override Scenario" and _metric(at, "Max new loan") != before
     comp = next(t.value for t in at.table if "User Override Scenario" in t.value.columns)
     assert comp.set_index("").loc["Min DSCR", "User Override Scenario"] == "1.50x"
+
+
+def test_sizing_sources_cite_value_used():
+    """Fix 33c: bank sizing cites the 1.45% assumption and bank practice, not the conduit calibration; one index label."""
+    at = _kenilworth()
+    a = at.table[0].value.set_index("Assumption")
+    assert "Northmarq" in a.loc["Rate build", "Source"] and "calibrated" not in a.loc["Rate build", "Source"]
+    assert "5-year forward Treasury" in a.loc["Rate build", "Value"]
+    assert "bank practice" in a.loc["Min DSCR", "Source"] and "bank practice" in a.loc["Max LTV", "Source"]
+    assert a.loc["Min debt yield", "Value"] == "not tested" and "calibrated" not in a.loc["Min debt yield", "Source"]
+    assert any("5-year forward Treasury" in str(mk.value) for mk in at.markdown if str(mk.value).startswith("**New loan"))

@@ -254,30 +254,30 @@ if v and pro_forma and v["noi"] == noi_default and not accept_pf:
 K = lambda name: f"{name}_pov{ss.gen}"  # override keys: cleared by Reset to defaults, Reset all and each extraction
 
 
-def assumptions_table(r, tier_name, tier_src, struct_src, value_src, res_amt, res_label, basis_txt, growth_rate, changed):
-    """'Loan assumptions used' (fix 32b): every input of the new loan with its source; overridden values say so."""
+def assumptions_table(r, tier_name, tier_src, struct_src, amort_src, value_src, res_amt, res_label, basis_txt, growth_rate, changed):
+    """'Loan assumptions used' (fix 32b): every input of the new loan with the source of the value actually used (fix 33c)."""
     user = lambda k, src: "user override" if k in changed else src
-    index = "Treasury" if r.s_rate_type == "fixed" else "SOFR forward average"
+    shock = r.all_in - r.index_rate - r.spread
     rate = (f"user all-in rate {r.all_in * 100:.2f}%" if r.all_in_user else
-            f"{r.s_term:.0f}-year {index} {r.index_rate * 100:.2f}% + {r.spread * 100:.2f}% spread"
-            + (f" {(r.all_in - r.index_rate - r.spread) * 1e4:+.0f} bp shock" if abs(r.all_in - r.index_rate - r.spread) > 1e-9 else "")
-            + f" = {r.all_in * 100:.2f}% all-in")
+            f"{refi.index_label(r)} {r.index_rate * 100:.2f}% + {r.spread * 100:.2f}% spread"
+            + (f" {shock * 1e4:+.0f} bp shock" if abs(shock) > 1e-9 else "") + f" = {r.all_in * 100:.2f}% all-in")
+    rate_src = ("user override" if r.all_in_user else
+                f"index: {refi.index_source(r)}; spread: {user('spread', r.spread_source)}" + ("; shock: user override" if "rate_shift" in changed else ""))
     io = "full term" if r.s_amort == "io" else f"{r.s_io_months:.0f}"
     rows = [("Lender tier", tier_name, tier_src),
             ("Structure", f"{r.s_term:.0f}-year {r.s_rate_type}", struct_src),
-            ("Amortization", refi.amort_text(r), struct_src if "io_months" not in changed else "user override"),
-            ("Interest-only months", io, user("io_months", "structure default") + ("; DSCR sized on the amortizing payment" if r.s_amort == "partial" else "")),
-            ("Rate build", rate, user("all_in", user("spread", r.spread_source))),
-            ("Min DSCR", f"{r.dscr_min:.2f}x", user("dscr_min", tier_src if "program" in tier_src or "Bank" in tier_src else r.hurdle_source)),
-            ("Min debt yield", "not tested" if pd.isna(r.dy_min) else ui.p(r.dy_min, 1), user("dy_min", r.hurdle_source)),
-            ("Max LTV", ui.p(r.ltv_max, 0), user("ltv_max", r.hurdle_source)),
+            ("Amortization", refi.amort_text(r), amort_src),
+            ("Interest-only months", io, user("io_months", "follows the amortization choice") + ("; DSCR sized on the amortizing payment" if r.s_amort == "partial" else "")),
+            ("Rate build", rate, rate_src),
+            ("Min DSCR", f"{r.dscr_min:.2f}x", user("dscr_min", r.dscr_source)),
+            ("Min debt yield", "not tested" if pd.isna(r.dy_min) else ui.p(r.dy_min, 1), user("dy_min", r.dy_source)),
+            ("Max LTV", ui.p(r.ltv_max, 0), user("ltv_max", r.ltv_source)),
             ("Cap rate and value", f"{ui.p(r.cap, 2)}; value {ui.m(r.value)}", user("cap", value_src)),
             ("Closing costs", ui.p(changed.get("cost_pct", 0.015), 2), user("cost_pct", "assumption (Nick Unruh, 2026-12-02)")),
             ("Reserves", f"${res_amt:,.0f}/yr", user("reserves", res_label)),
             ("NOI basis and growth", f"{basis_txt}; growth {growth_rate * 100:.2f}%/yr", "NOI basis above; growth box in the form")]
     st.markdown("**Loan assumptions used**")
     st.table(pd.DataFrame(rows, columns=["Assumption", "Value", "Source"]), hide_index=True)
-
 
 if v:
     res_amt, res_label = private.default_reserve(v["ptype"], v["nra"], v["units"], v["revenue"])
@@ -311,7 +311,7 @@ if v:
 
     with st.expander("Overrides (blank = default shown)"):
         c1, c2, c3 = st.columns(3)
-        structure, amort = ui.structure_controls(K, (c1, c2), structs, amorts, help_text="Default: " + (
+        structure, amort = ui.structure_controls(K, (c1, c2), structs, amorts, d_amort, help_text="Default: " + (
             f"{info['tier_name']} terms, {d_struct}, {d_amort}" if sizing else "like-for-like (same rate type, nearest standard term, same amortization)"))
         c3.button("Reset to defaults", key=K("reset"), on_click=ui.reset_keys, args=(f"_pov{ss.gen}",), help="Clear every override")
         if sizing:
@@ -359,8 +359,10 @@ if v:
         ui.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         st.caption(f"Tier: {info['tier_name']}. Source: {info['tier_source']} Hurdle cohort: {info['cohort']}. "
                    "No refi gap or hidden stress flags in sizing mode.")
+        amort_src = ("interest-only: the structure is IO" if "(IO)" in structure and amort == ui.IO_CHOICE else
+                     "user override" if amort != d_amort or "io_months" in changed else info["structure_src"])
         assumptions_table(cur, info["tier_name"], info["tier_source"], "user override" if structure != d_struct else info["structure_src"],
-                          info["value_src"] if "cap" not in changed else "user override", res_used,
+                          amort_src, info["value_src"] if "cap" not in changed else "user override", res_used,
                           res_label if "reserves" not in changed else "user override", basis_txt, p_growth, changed)
         if overridden:
             keep = [r for r in ui.SCENARIO_ROWS if r not in ("Refi gap", "Refi gap % of balloon", "Break-even all-in rate", "Today's NOI")]
@@ -394,6 +396,7 @@ if v:
                    + (" Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else ""))
         assumptions_table(cur, "existing loan refinanced on " + ("bridge / floating" if cur.s_rate_type == "floating" else "agency" if cur.s_kind == "agency" else "CMBS conduit") + " terms",
                           cur.hurdle_source, "user override" if structure != d_struct else "like-for-like with the existing loan",
+                          "user override" if amort != d_amort or "io_months" in changed else "like-for-like with the existing loan",
                           "NOI / cap rate (calibrated median by type)", res_used, res_label if "reserves" not in changed else "user override",
                           basis_txt, p_growth, changed)
         if overridden:
