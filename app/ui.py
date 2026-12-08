@@ -131,7 +131,6 @@ CSS = f"""<style>
 [data-testid="stSidebar"][data-collapsed="false"] {{width:240px !important; min-width:240px !important}}
 [data-testid="stSidebarHeader"]::before {{content:"Refi Gap Radar"; font-size:1rem; font-weight:600; color:{INK}; margin-right:auto; padding-left:8px}}
 [data-testid="stElementContainer"]:has([data-testid="stCaptionContainer"]) + [data-testid="stElementContainer"]:has([data-testid="stCaptionContainer"]) {{margin-top:-0.5rem}}
-.st-key-rgr_asof [data-testid="stCaptionContainer"] {{font-family:"Source Code Pro", monospace; font-size:0.75rem; line-height:1.5}}
 [class*="st-key-start_"] {{min-height:112px}}
 </style>"""
 
@@ -156,8 +155,7 @@ def header(title, subtitle=None, asof=True):
     if subtitle:
         st.markdown(subtitle)
     if asof:
-        with st.container(key="rgr_asof"):  # same text, set small and fixed-width
-            st.caption(ASOF_NOTE)
+        st.caption(ASOF_NOTE)
 
 
 def footer():

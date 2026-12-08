@@ -26,8 +26,4 @@ for i, (col, (page, label, text)) in enumerate(zip(st.columns(3), cards)):
     with col.container(border=True, key=f"start_{i}"):  # keyed: equal card heights (ui.CSS)
         st.page_link(page, label=f"**{label}**")
         st.caption(text)
-with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-    st.markdown("How we know it works:", width="content")
-    st.page_link("pages/5_Backtest.py", label="Backtest", width="content")
-    st.page_link("pages/6_Methods_and_sources.py", label="Methods and sources", width="content")
 ui.footer()
