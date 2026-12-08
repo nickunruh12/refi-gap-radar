@@ -5,6 +5,15 @@ backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#EEF2F7"
 textColor = "#0F1F33"
 font = "sans serif"
+# Credit-memo type: modest, medium-weight headings (title, section, sub-section); hierarchy from size, not weight
+headingFontSizes = ["2rem", "1.5rem", "1.25rem", "1.125rem", "1rem", "0.875rem"]
+headingFontWeights = [600, 600, 600, 500, 500, 500]
+metricValueFontSize = "2rem"
+baseRadius = "6px"
+borderColor = "#D9DEE5"
+dataframeBorderColor = "#D9DEE5"
+dataframeHeaderBackgroundColor = "#F3F5F8"
+showSidebarBorder = true
 
 [client]
 toolbarMode = "minimal"

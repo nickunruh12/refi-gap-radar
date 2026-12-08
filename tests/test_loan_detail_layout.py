@@ -51,8 +51,8 @@ def _detail(loan_id=None):
 
 
 def card(at, label):
-    for m in at.markdown:
-        hit = re.search(rf">{re.escape(label)}</div><div[^>]*>([^<]*)<", str(m.value))
+    for body in [*(str(m.value) for m in at.markdown), *(e.proto.body for e in at.get("html"))]:  # cards are one st.html grid
+        hit = re.search(rf">{re.escape(label)}</div><div[^>]*>([^<]*)<", body)
         if hit:
             return hit.group(1)
     raise AssertionError(label)

@@ -22,12 +22,12 @@ st.subheader("Start here")  # fix 28: three cards, numbers pulled live
 cards = [("pages/3_CMBS_market_view.py", "See the market", f"Where the ${gap.gap.sum() / 1e9:,.1f}bn gap sits and when it comes due."),
          ("pages/1_Screen.py", "Find the loans", "Rank, filter or ask in plain English."),
          ("pages/4_Private_loan.py", "Test your own deal", "Upload an OM or loan docs.")]
-for col, (page, label, text) in zip(st.columns(3), cards):
-    with col.container(border=True):
+for i, (col, (page, label, text)) in enumerate(zip(st.columns(3), cards)):
+    with col.container(border=True, key=f"start_{i}"):  # keyed: equal card heights (ui.CSS)
         st.page_link(page, label=f"**{label}**")
         st.caption(text)
-h1, h2, h3 = st.columns([2, 1, 1.4])
-h1.markdown("How we know it works:")
-h2.page_link("pages/5_Backtest.py", label="Backtest")
-h3.page_link("pages/6_Methods_and_sources.py", label="Methods and sources")
+with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+    st.markdown("How we know it works:", width="content")
+    st.page_link("pages/5_Backtest.py", label="Backtest", width="content")
+    st.page_link("pages/6_Methods_and_sources.py", label="Methods and sources", width="content")
 ui.footer()

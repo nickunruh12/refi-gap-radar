@@ -1,5 +1,6 @@
 """Screen 2: one loan. Result first (answer, result card, flags), then the existing loan, the refinance assumptions and
 the details (step by step, scenarios, PDF). Every input is keyed by loan, so nothing carries from one loan to the next."""
+import html
 import re
 
 import pandas as pd
@@ -201,12 +202,11 @@ with result_box:
     st.markdown(full["scenario_line"])
     st.caption(export.sizing_line(cur, type_name, basis, [k for k in changed if k in ("dscr_min", "dy_min", "ltv_max")]))
     st.markdown(export.answer_sentence({**full, "dscr_now": fl["dscr_now"]}))
-    with st.container(border=True):
-        COLORS = {"red": "#B23A3A", "green": "#2E7D4F", None: "#1F3A5F"}
-        for col, (label, value, note, color) in zip(st.columns(5), export.card_cells(full)):
-            col.markdown(f'<div style="font-size:0.85rem;color:#5A6B80">{label}</div><div style="font-size:clamp(1.1rem,2.3vw,2.1rem);'
-                         f'white-space:nowrap;font-weight:700;line-height:1.15;color:{COLORS[color]}">{value}</div><div style="font-size:0.8rem;color:#5A6B80">{note}</div>',
-                         unsafe_allow_html=True)
+    # Result cards: a grid that wraps (5 across, else 3+2 or 2+2+1) so figures never touch; only the gap cell is colored
+    cells = "".join(f'<div class="rgr-card"><div class="rgr-card-label">{html.escape(label)}</div>'
+                    f'<div class="rgr-card-value{" rgr-" + color if color else ""}">{html.escape(str(value))}</div>'
+                    f'<div class="rgr-card-note">{html.escape(note)}</div></div>' for label, value, note, color in export.card_cells(full))
+    st.html(f'<div class="rgr-cards">{cells}</div>')
     st.caption(cur.be_note + (" Floating results are before hedging cost (no caps or floors)." if cur.s_rate_type == "floating" else ""))
     chips = " ".join(f":red-badge[{n}]" for k, n in ui.FLAG_NAMES.items() if fl[k]) or ":green-badge[No flags]"
     st.markdown(chips + (" :gray-badge[Payment step-up]" if fl["f_step_up"] else ""))

@@ -24,7 +24,7 @@ if market != ui.ALL_MARKETS:
 basis_name = refi.NOI_BASES[noi_basis]
 
 # ----- maturity wall -----
-st.subheader(f"CMBS maturity wall by quarter ({basis_name} NOI)")
+st.subheader("CMBS maturity wall by quarter")
 CHIPS = {"Hidden stress": "f_hidden_stress", "Stale value": "f_stale_value", "NOI at risk": "f_noi_at_risk", "Refi gap": "f_refi_gap"}
 picked = st.pills("Show only loans with these flags (combine to narrow)", list(CHIPS), selection_mode="multi",
                   format_func=lambda n: f"{n}: {terms.FLAG_SHORT[n]}")
@@ -41,16 +41,15 @@ hover = [f"{lbl}: {n:,} loans, {g:,} with a gap" for lbl, n, g in zip(x, q.loans
 fig = go.Figure([go.Bar(x=x, y=q.gap / 1e9, name="Refi gap", marker_color="#B23A3A", hovertext=hover, hovertemplate="%{hovertext}<br>Refi gap $%{y:.1f}bn<extra></extra>"),
                  go.Bar(x=x, y=(q.balloon - q.gap) / 1e9, name="Covered by a new loan", marker_color="#C9CED6", hovertext=hover,
                         hovertemplate="%{hovertext}<br>Covered $%{y:.1f}bn<extra></extra>")])
-fig.update_layout(barmode="stack", yaxis_title="Balloon due ($bn)", xaxis_title="Test-date quarter", legend_title_text="",
-                  xaxis={"tickmode": "array", "tickvals": [v for v in x if v.endswith("Q1")], "ticktext": [v[:4] for v in x if v.endswith("Q1")]})
-st.plotly_chart(fig, width="stretch")
+ui.plot(fig, barmode="stack", yaxis_title="Balloon due ($bn)", xaxis_title="Test-date quarter", legend_title_text="", height=400,
+        xaxis={"tickmode": "array", "tickvals": [v for v in x if v.endswith("Q1")], "ticktext": [v[:4] for v in x if v.endswith("Q1")]})
 st.caption(f"{len(w):,} loans, ${w.balloon.sum() / 1e9:,.1f}bn of balloons due in the next 10 years; ${w.gap_pos.sum() / 1e9:,.1f}bn of it is refi gap. "
-           "Each bar = balloons due that quarter: red = refi gap (what a new loan can't cover), gray = covered by a new loan.")
+           f"Each bar = balloons due that quarter: red = refi gap (what a new loan can't cover), gray = covered by a new loan. {basis_name} NOI basis.")
 for n in CHIPS:
     st.caption(f"**{n}:** {terms.FLAG_DEFS[n]}")
 
 # ----- heatmap -----
-st.subheader(f"CMBS refi gap by vintage and coupon ({basis_name} NOI)")
+st.subheader("CMBS refi gap by vintage and coupon")
 cut = ranked_all.balloon.quantile(0.99)  # fixed threshold over all ranked loans, so filters don't move it
 n_big = int((ranked_all.balloon > cut).sum())
 h0 = ranked.copy()  # fix 27a (Nick 2026-12-07): every loan stays in; weight capped at the 99th-percentile balloon
@@ -87,10 +86,10 @@ thin = share.where((n >= 5) & (n < 10))  # fix 33d: 5-9 loans drawn in neutral g
 fig2 = go.Figure([cells(zc.where(~dark), "#1F2A37", colorscale=SCALE, zmin=lo, zmax=hi, colorbar={"title": "Gap % of balloon"}),
                   cells(zc.where(dark), "#FFFFFF", colorscale=SCALE, zmin=lo, zmax=hi, showscale=False),
                   cells(thin.notna().astype(float).where(thin.notna()), "#1F2A37", colorscale=[[0, "#E3E6EA"], [1, "#E3E6EA"]], showscale=False)])
-fig2.update_layout(height=480, font={"size": 14}, xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]}, yaxis_title="Current coupon")
-st.plotly_chart(fig2, width="stretch")
+ui.plot(fig2, height=480, font={**ui.CHART_FONT, "size": 14}, xaxis={"title": "Origination year", "tickmode": "array", "tickvals": [str(y) for y in years]},
+        yaxis_title="Current coupon")
 st.caption("Each box = combined refi gap / combined balloon for all loans with that origination year and coupon. Loans with no gap count as zero. "
-           "Boxes with fewer than 5 loans are blank. * 5-9 loans (gray: too few loans to read).")
+           f"Boxes with fewer than 5 loans are blank. * 5-9 loans (gray: too few loans to read). {basis_name} NOI basis.")
 st.caption(f"Every loan included. Loans over {ui.m(cut, 0)} ({n_big} loans) count as {ui.m(cut, 0)} here so one loan can't set a box's color. "
            "Hover shows the true dollars and loan count.")
 ui.footer()

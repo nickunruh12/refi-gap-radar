@@ -116,14 +116,48 @@ def backtest():
     return pd.read_parquet(ROOT / "data/backtest/backtest_loans.parquet")
 
 
+RED, GREEN, INK, MUTED, RULE = "#B23A3A", "#2E7D4F", "#0F1F33", "#5A6B80", "#D9DEE5"
+
+CSS = f"""<style>
+.rgr-cards {{display:grid; grid-template-columns:repeat(auto-fit, minmax(148px, 1fr)); border:1px solid {RULE}; border-radius:8px; padding:4px 0; row-gap:4px}}
+.rgr-card {{background:#FFFFFF; padding:16px; display:flex; flex-direction:column; gap:4px; min-width:0}}
+.rgr-card-label {{font-size:0.875rem; color:{MUTED}; line-height:1.3}}
+.rgr-card-value {{font-size:clamp(1.375rem, 1.9vw, 1.875rem); font-weight:600; line-height:1.15; color:{INK}; white-space:nowrap; font-variant-numeric:tabular-nums}}
+.rgr-card-value.rgr-red {{color:{RED}}}
+.rgr-card-value.rgr-green {{color:{GREEN}}}
+.rgr-card-note {{font-size:0.8125rem; color:{MUTED}; line-height:1.35; font-variant-numeric:tabular-nums}}
+.stApp {{font-variant-numeric:tabular-nums}}
+[data-testid="stMainBlockContainer"] {{padding-top:3rem}}
+[data-testid="stSidebar"][data-collapsed="false"] {{width:240px !important; min-width:240px !important}}
+[data-testid="stSidebarHeader"]::before {{content:"Refi Gap Radar"; font-size:1rem; font-weight:600; color:{INK}; margin-right:auto; padding-left:8px}}
+[data-testid="stElementContainer"]:has([data-testid="stCaptionContainer"]) + [data-testid="stElementContainer"]:has([data-testid="stCaptionContainer"]) {{margin-top:-0.5rem}}
+.st-key-rgr_asof [data-testid="stCaptionContainer"] {{font-family:"Source Code Pro", monospace; font-size:0.75rem; line-height:1.5}}
+[class*="st-key-start_"] {{min-height:112px}}
+</style>"""
+
+CHART_FONT = {"family": "Source Sans, sans-serif", "size": 13, "color": INK}
+
+
+def plot(fig, **layout):
+    """One chart style on every page: app font, muted grid, tight margins, legend above the plot."""
+    fig.update_layout(font=CHART_FONT, margin={"t": 40, "r": 8, "b": 8, "l": 8}, plot_bgcolor="#FFFFFF",
+                      legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0})
+    fig.update_layout(**layout)
+    fig.update_xaxes(gridcolor="#EEF1F4", linecolor=RULE)
+    fig.update_yaxes(gridcolor="#EEF1F4", zerolinecolor=RULE)
+    st.plotly_chart(fig, width="stretch")
+
+
 def header(title, subtitle=None, asof=True):
     """asof=False: the page shows the as-of date itself (Home, fix 33e); the footer always carries the full note."""
     st.set_page_config(page_title=f"Refi Gap Radar | {title}", layout="wide")
+    st.html(CSS)
     st.title(title)
     if subtitle:
         st.markdown(subtitle)
     if asof:
-        st.caption(ASOF_NOTE)
+        with st.container(key="rgr_asof"):  # same text, set small and fixed-width
+            st.caption(ASOF_NOTE)
 
 
 def footer():

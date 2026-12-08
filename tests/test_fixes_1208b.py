@@ -48,5 +48,8 @@ def test_b_matured_before_report(r):
 
 def test_c_card_font_shrinks_and_never_wraps(r):
     at, _ = _detail(r[r.bucket == "ranked"].loan_id.iloc[0])
-    cards = [str(m.value) for m in at.markdown if "font-weight:700" in str(m.value)]
-    assert len(cards) == 5 and all("clamp(1.1rem,2.3vw,2.1rem)" in c and "white-space:nowrap" in c for c in cards)
+    # 2026-12-08 restyle: the five cards are one wrapping grid; size and no-wrap live in the page's style block (ui.CSS)
+    bodies = [e.proto.body for e in at.get("html")]
+    grid = next(b for b in bodies if 'class="rgr-cards"' in b)
+    rule = next(l for b in bodies for l in b.splitlines() if l.startswith(".rgr-card-value {"))
+    assert grid.count('class="rgr-card"') == 5 and "clamp(" in rule and "white-space:nowrap" in rule

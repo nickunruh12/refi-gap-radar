@@ -42,7 +42,7 @@ order = ["no gap", "0-10%", "10-25%", "over 25%"]
 t = obs.groupby("band_proj").bad.mean().reindex(order).mul(100).rename("rate").rename_axis("band").reset_index()
 fig = px.bar(t, x="band", y="rate", category_orders={"band": order}, color_discrete_sequence=["#1F3A5F"],
              labels={"band": "Refi gap as % of balloon, December 2023", "rate": "Became distressed (%)"})
-st.plotly_chart(fig, width="stretch")
+ui.plot(fig, height=360)
 
 st.markdown(f"**Became distressed:** {terms.GLOSSARY['Became distressed']}")
 ro = backtest_metrics(obs, "f_rollover", "")
