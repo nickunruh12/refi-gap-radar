@@ -169,12 +169,35 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
 - DSCRs below 1.00 that round to 1.00 show "<1.00x" (rgr/flags.py `fmt_x`): flag reasons (hidden stress, step-up, NOI at risk), answer sentence, Existing loan panel, Private loan. 2481 Crotona Avenue: "DSCR 1.14x on today's interest-only payment, <1.00x once amortization starts on 2028-02". Reason texts also now always show two decimals (0.60x, not 0.6x).
 - No numbers changed: re-ran results and backtest; only the why_ text columns differ; QA reports unchanged. 99 tests pass, ruff clean.
 
+## Fix round 2026-12-07 (FIXES_2026-12-07.md, all 26 approved by Nick)
+### Group A: data correctness (commit 11ec10b)
+- Excluded: property name/address "Defeased" (509 loans; 485 were ranked, $5.6bn of balloons; 10 spot-checked in the raw XML), $0 balloon at the test date (5 more). Companion A/E pieces: not double counted (0 duplicate pieces); property identity now taken from a sibling piece. Multi-state portfolios show "Multiple" (261). Full before/after: outputs/qa/rerun_2026-12-07.md.
+- Headline: ranked 8,351 -> 7,861; Projected 3,549 -> 3,419 loans with a gap, $32.84bn -> $32.50bn; Flat 3,952 -> 3,811, $33.29bn -> $32.93bn; by end-2028 (Projected) 938 / $9.60bn -> 852 / $9.39bn; hidden stress today 394 -> 382. 3 Park unchanged ($155.2M / $154.7M). Calibration still 902 loans.
+- Backtest all observed: hidden stress 3.98x (was 4.05x), refi gap projected 2.27x (2.33x), flat 1.98x (2.04x). Passed test date: 307 -> 269 loans; projected refi gap 1.56x (1.81x), flat 1.48x (1.73x): 38 matured defeased loans had all paid off cleanly and were padding the unflagged group.
+- Also fixed scripts/qa_stage2.py (crashed since 12/6 on a duplicated payments_made column).
+
+### Group B: demo-critical bugs (commit 92d7fd8)
+- Loan detail Default is always Projected, whatever the sidebar says (3 Park Default $155.2M; Flat stress caption $154.7M).
+- Private loan rebuilt as one form: one Run click commits every value; "Still needed: ..." list on Run (the Run button stays clickable and validates, because a form's submit button can't be disabled from the values inside it); Reset all; a new extraction clears every field; NOI basis labels T-12 actual / In-place / Year 1 pro forma; PDF only; "No property or loan data found" message; comma money inputs; sources say "entered" or document and page; plain tenant table; NOI at risk off for multifamily, hotel and storage.
+- Break-even: n/a when debt yield or LTV caps the loan below the balloon at any rate (2,632 loans on the flat basis), with the rate below which DSCR stops binding ("No rate closes the gap. Below about 4.9%, debt yield and LTV cap the loan at $45.2M" for 3 Park).
+- Also on the Private page: sizing mode when there is no loan (Community bank up to $1M at 1.25x / 75%; Fannie small loan for multifamily $1M-$9M at 1.25x / 80%; CMBS calibrated by type, state and size band above that); reserve fallback to the type's median NCF / NOI; all-in rate override; surplus display. Kenilworth: $657,946 at 6.5%, DSCR binds, community bank.
+### Group C: new features (commit b56caae)
+- CMBS market view: maturity wall in two colors (refi gap / covered by a new loan) with flag chips that narrow it and one-line definitions; heatmap with origination year across and coupon down, boxes under 5 loans blank, 5-9 marked n<10, loans above the 99th-percentile balloon ($340M, 78 loans, $61.9bn) left out of the heatmap only; Market (metro) filter (26 metros with 50+ ranked loans) on Market view, Screen and the CSV.
+- Tenant rollover page moved to _to_delete/7_Tenant_rollover.py (not committed: _to_delete is gitignored); top 3 tenants stay on Loan detail with "some may have renewed".
+- All-in rate override on Loan detail. CSV: summary by default (glossary headers, whole dollars, one decimal, first line with as-of, NOI basis, hurdle basis and filters), plus "Download full data" and a field dictionary; rollover columns dropped.
+- Found and fixed: the NOI basis picked on Home reset to Projected on the Screen (pre-existing).
+### Group D: wording (commit 5144591)
+- rgr/terms.py glossary used across pages, PDF and CSV and listed on Methods; "anticipated repayment date" spelled out; no "snapshot", "Vault", "outputs/qa", "bad rate" or "hits" in user-facing text (test `test_no_banned_words_in_user_facing_text` scans every page, 20 PDFs, the CSV header and the stored reason lines); reason lines in plain words; Backtest page rebuilt from the data with the new headers, a how-to-read line and a plain sentence; page renamed CMBS market view (file 3_CMBS_market_view.py); scope line on Home, Screen and Market view; negative gap shown as $0 plus surplus on Screen, Loan detail and CSV; Methods rewritten per fix 23 a-j. rgr/defaults_sources.md: Vault references removed (the Scotsman row keeps its original URL; the Chatham quote was dropped because its original URL wasn't verified).
+- Re-ran 03_normalize (both dates), 05_results, 06_backtest, qa_stage1: counts, headline and backtest unchanged. 109 tests pass, ruff clean. README and the deliverable drafts carry the new numbers.
+
 ## Needs Nick
 - Your pitch script docx (deliverables/Refi_Gap_Radar_Pitch_Script.docx) still has the old flat headline if it quotes numbers; the markdown drafts are updated.
-- Push the 2026-12-06 display-fix commit: `git push origin main` from the project folder (earlier commits pushed through 386b50f).
+- Push the 12/7 fix round (5 local commits; origin/main is at c163270): `cd "/Users/nickunruh/Desktop/CRE AI F2026/Refi Gap Radar" && git push origin main`. Then reboot the app on Streamlit Cloud (Manage app > Reboot): any push touching rgr/ needs a reboot, because the cloud keeps the old engine module loaded.
+- Test the AI features with a key (RGR_ANTHROPIC_KEY was not set this session): extraction now asks for asking price and the NOI kind (T-12 / in-place / Year 1 pro forma), so run one OM and one T-12 before the demo.
+- My choices in the fix round, change any: sizing-mode size bands (under $10M, $10-25M, $25-75M, $75M+); bank and agency rate = spot 10-year + 1.45% (agency spread midpoint), an assumption; agency LTV 80% (75% for cash-out, noted only); agency tier capped at $9M; IO months prefilled 0 on the Private form; 5 ranked loans still hold $54.7M of defeased sub-notes inside a live loan (left in).
+- Your pitch script docx: re-check any numbers against outputs/qa/rerun_2026-12-07.md (ranked 7,861; 3,419 with a gap; $32.5bn; 852 / $9.4bn by end-2028; hidden stress 382).
 - Two rule choices are mine. (a) The annualization test compares revenue first and falls back to NOI; NOI alone would decide 140 ranked loans differently (45 of them now in hidden stress). (b) With no securitization income to compare, income is annualized by period; 41 ranked loans fall here (601 Lexington is one, and its sibling deals confirm the reading). Say if you want either changed.
 - The blank-cell fix is tested on the table formatter and the pages open in AppTest, but I did not look at it in a browser.
-- Push the 2026-12-03 spot-check commits (my push was blocked by the permission prompt): `git push origin main` from the project folder. Streamlit Cloud redeploys from main.
 - Confirm the late-payoff rule above (payoff > 31 days after the test date = bad); after the spot-check fixes the sensitivity is 1.74x vs 2.04x.
 - Shoppes at Dadeland: the evidence says its six-month dates hold annual figures, so it stays in hidden stress (0.94x). Check the servicer report if you show it in the demo.
 - Lodging DY review band 9-16% is my choice around the two cited figures; change it in scripts/qa_stage2.py TYPE_RANGES if you want a different band.
@@ -186,4 +209,4 @@ Checked by hand in AppTest on a matured distressed loan, a floating loan, a part
   3. `git branch -M main && git push -u origin main` (about 25 MB of parquet files; each is under 50 MB).
   4. Go to https://share.streamlit.io, "Create app", pick the repo, branch `main`, main file `app/Home.py`. Under Advanced settings choose the newest Python offered (3.12 or later; the pins need 3.11+) and paste the secret: `ANTHROPIC_API_KEY = "your-key"`. Deploy.
   5. Open the app link, check Home and the Screen load, then try one query in the query box.
-- CBRE Q3 2026 commercial LTV: the report page says 59.3%, the press release 64.3%. Per your decision the app shows 64.3%; rgr/defaults_sources.md still records both.
+- CBRE Q3 2026 commercial LTV: Methods now shows both (press release 64.3%, report 59.3%) with a conflict note (fix 23f).
